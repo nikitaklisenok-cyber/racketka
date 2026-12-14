@@ -1,0 +1,801 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Ракетка — Зимнее обновление</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        :root {
+            --bg: #0b0f19;
+            --card: #151c2c;
+            --accent: #3b82f6;
+            --accent-glow: rgba(59, 130, 246, 0.5);
+            --gold: #f59e0b;
+            --green: #10b981;
+            --red: #ef4444;
+            --text: #f8fafc;
+            --muted: #94a3b8;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
+        body { background: var(--bg); color: var(--text); overflow-x: hidden; min-height: 100vh; padding-bottom: 80px; }
+        
+        /* Snowfall Canvas */
+        #snowCanvas { position: fixed; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
+        
+        /* Screen Shake */
+        @keyframes shake {
+            0%, 100% { transform: translate(0, 0) rotate(0deg); }
+            20% { transform: translate(-3px, 2px) rotate(-0.5deg); }
+            40% { transform: translate(3px, -2px) rotate(0.5deg); }
+            60% { transform: translate(-2px, -3px) rotate(-0.5deg); }
+            80% { transform: translate(2px, 3px) rotate(0.5deg); }
+        }
+        .shaking { animation: shake 0.15s infinite; }
+
+        .app-container { position: relative; z-index: 2; max-width: 480px; margin: 0 auto; padding: 12px; }
+
+        /* Header */
+        header { display: flex; justify-content: space-between; align-items: center; background: var(--card); padding: 12px 16px; border-radius: 16px; margin-bottom: 14px; border: 1px solid rgba(255,255,255,0.06); }
+        .user-info { display: flex; align-items: center; gap: 10px; }
+        .avatar { width: 36px; height: 36px; border-radius: 50%; background: linear-gradient(135deg, #3b82f6, #8b5cf6); display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 16px; }
+        .balance-badge { background: rgba(245, 158, 11, 0.15); border: 1px solid rgba(245, 158, 11, 0.4); color: var(--gold); padding: 6px 12px; border-radius: 12px; font-weight: 700; display: flex; align-items: center; gap: 5px; font-size: 15px; }
+
+        /* Auth Overlay */
+        #authModal { position: fixed; inset: 0; background: rgba(11,15,25,0.97); z-index: 100; display: flex; align-items: center; justify-content: center; padding: 20px; }
+        .auth-box { background: var(--card); padding: 24px; border-radius: 20px; width: 100%; max-width: 360px; border: 1px solid rgba(255,255,255,0.1); text-align: center; position: relative; z-index: 101; }
+        .auth-box h2 { margin-bottom: 8px; }
+        .auth-box p { color: var(--muted); font-size: 13px; margin-bottom: 16px; }
+        input { width: 100%; padding: 12px 14px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.1); background: #0b0f19; color: white; margin-bottom: 10px; font-size: 16px; outline: none; }
+        input:focus { border-color: var(--accent); }
+        .btn { width: 100%; padding: 14px; border-radius: 12px; border: none; font-weight: 700; font-size: 15px; cursor: pointer; transition: 0.15s; touch-action: manipulation; }
+        .btn-primary { background: var(--accent); color: white; box-shadow: 0 4px 15px var(--accent-glow); }
+        .btn-primary:active { transform: scale(0.97); }
+        .btn-green { background: var(--green); color: white; }
+        .btn-gold { background: linear-gradient(135deg, #f59e0b, #d97706); color: white; }
+
+        /* Tabs */
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+
+        /* Rocket Game Canvas Area */
+        .game-stage { position: relative; background: radial-gradient(circle at center, #172038 0%, #0b0f19 100%); border-radius: 20px; height: 270px; overflow: hidden; border: 1px solid rgba(255,255,255,0.08); margin-bottom: 14px; }
+        #gameCanvas { width: 100%; height: 100%; display: block; }
+        .multiplier-display { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 48px; font-weight: 900; text-shadow: 0 4px 20px rgba(0,0,0,0.8); pointer-events: none; transition: color 0.2s; }
+        .status-pill { position: absolute; top: 12px; left: 12px; background: rgba(0,0,0,0.5); padding: 4px 10px; border-radius: 20px; font-size: 12px; color: var(--muted); }
+
+        .bet-controls { background: var(--card); padding: 14px; border-radius: 16px; border: 1px solid rgba(255,255,255,0.06); }
+        .bet-row { display: flex; gap: 8px; margin-bottom: 10px; }
+        .quick-bet { flex: 1; background: #0b0f19; border: 1px solid rgba(255,255,255,0.1); color: var(--text); padding: 8px; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer; touch-action: manipulation; }
+
+        /* Cases & NFT Animation */
+        .cases-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        .case-card { background: var(--card); border-radius: 16px; padding: 16px; text-align: center; border: 1px solid rgba(255,255,255,0.06); cursor: pointer; transition: 0.2s; touch-action: manipulation; }
+        .case-card:active { transform: scale(0.97); border-color: var(--accent); }
+        .case-icon { font-size: 48px; margin-bottom: 8px; display: block; }
+        
+        /* Roulette Modal */
+        #caseModal { position: fixed; inset: 0; background: rgba(0,0,0,0.88); z-index: 90; display: none; align-items: center; justify-content: center; padding: 16px; backdrop-filter: blur(6px); }
+        .roulette-box { background: var(--card); border-radius: 24px; padding: 20px; width: 100%; max-width: 400px; text-align: center; border: 1px solid rgba(255,255,255,0.12); position: relative; overflow: hidden; }
+        .roulette-window { position: relative; height: 110px; background: #0b0f19; border-radius: 14px; overflow: hidden; margin: 16px 0; border: 2px solid var(--accent); }
+        .roulette-pointer { position: absolute; top: 0; bottom: 0; left: 50%; width: 3px; background: var(--gold); z-index: 5; box-shadow: 0 0 10px var(--gold); }
+        .roulette-track { display: flex; height: 100%; align-items: center; transition: transform 4.2s cubic-bezier(0.12, 0.85, 0.22, 1); will-change: transform; }
+        .roulette-item { min-width: 90px; height: 90px; margin: 0 5px; background: var(--card); border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; border: 1px solid rgba(255,255,255,0.08); }
+        .roulette-item.nft-rare { border-color: #a855f7; background: linear-gradient(135deg, rgba(168,85,247,0.2), rgba(59,130,246,0.2)); box-shadow: 0 0 15px rgba(168,85,247,0.4); }
+
+        @keyframes nftPop {
+            0% { transform: scale(0.3) rotate(-15deg); opacity: 0; }
+            60% { transform: scale(1.15) rotate(5deg); opacity: 1; }
+            100% { transform: scale(1) rotate(0deg); opacity: 1; }
+        }
+        .nft-reveal { animation: nftPop 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) forwards; }
+        .nft-glow-ring { position: absolute; top: 50%; left: 50%; width: 220px; height: 220px; transform: translate(-50%, -50%); background: radial-gradient(circle, rgba(168,85,247,0.45) 0%, transparent 70%); pointer-events: none; z-index: 0; }
+
+        /* Inventory & Promo */
+        .section-card { background: var(--card); border-radius: 16px; padding: 16px; margin-bottom: 12px; border: 1px solid rgba(255,255,255,0.06); }
+        .inv-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+        .inv-item { background: #0b0f19; padding: 10px 6px; border-radius: 12px; text-align: center; border: 1px solid rgba(255,255,255,0.08); font-size: 12px; cursor: pointer; }
+        .inv-item.nft { border-color: #a855f7; }
+
+        /* Bottom Nav */
+        nav { position: fixed; bottom: 0; left: 0; right: 0; background: rgba(21, 28, 44, 0.95); backdrop-filter: blur(10px); display: flex; justify-content: space-around; padding: 10px 0; border-top: 1px solid rgba(255,255,255,0.08); z-index: 50; }
+        .nav-btn { background: none; border: none; color: var(--muted); font-size: 12px; display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; font-weight: 600; touch-action: manipulation; }
+        .nav-btn.active { color: var(--accent); }
+        .nav-icon { font-size: 20px; }
+
+        /* Toast */
+        #toast { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); background: #1e293b; color: white; padding: 10px 18px; border-radius: 12px; font-size: 14px; font-weight: 600; z-index: 200; opacity: 0; pointer-events: none; transition: 0.3s; border: 1px solid rgba(255,255,255,0.15); box-shadow: 0 10px 25px rgba(0,0,0,0.5); text-align: center; max-width: 90%; }
+        #toast.show { opacity: 1; top: 24px; }
+    </style>
+</head>
+<body>
+
+<canvas id="snowCanvas"></canvas>
+<div id="toast"></div>
+
+<!-- Auth Modal -->
+<div id="authModal">
+    <div class="auth-box">
+        <h2>🚀 Ракетка</h2>
+        <p id="dbStatusText">Подключение к серверу...</p>
+        <input type="text" id="authLogin" placeholder="Логин (напр. StarRunner)" autocomplete="off">
+        <input type="password" id="authPass" placeholder="Пароль" autocomplete="off">
+        <button type="button" class="btn btn-primary" id="authSubmitBtn">Войти / Создать аккаунт</button>
+    </div>
+</div>
+
+<!-- Case Roulette Modal -->
+<div id="caseModal">
+    <div class="roulette-box">
+        <div class="nft-glow-ring" id="nftGlow" style="display:none;"></div>
+        <h3 id="caseModalTitle" style="position:relative; z-index:2;">Открытие кейса...</h3>
+        <div class="roulette-window" id="rouletteWindow">
+            <div class="roulette-pointer"></div>
+            <div class="roulette-track" id="rouletteTrack"></div>
+        </div>
+        <div id="rewardPreview" style="display:none; position:relative; z-index:2; margin: 16px 0;">
+            <div id="rewardEmoji" style="font-size: 64px;" class="nft-reveal">🐸</div>
+            <div id="rewardName" style="font-size: 18px; font-weight: 800; margin-top: 8px; color: var(--gold);">Pepe NFT</div>
+            <div id="rewardRarity" style="font-size: 12px; color: #c084fc; margin-top: 4px;">Редкий NFT подарок</div>
+        </div>
+        <button type="button" class="btn btn-primary" id="closeCaseBtn" style="display:none; position:relative; z-index:2;" onclick="closeCaseModal()">Забрать в инвентарь</button>
+    </div>
+</div>
+
+<div class="app-container" id="mainApp">
+    <header>
+        <div class="user-info">
+            <div class="avatar" id="userAvatar">R</div>
+            <div>
+                <div style="font-weight: 700; font-size: 14px;" id="displayUsername">Гость</div>
+                <div style="font-size: 11px; color: var(--green);" id="connectionBadge">● Online</div>
+            </div>
+        </div>
+        <div class="balance-badge">
+            <span>⭐</span>
+            <span id="userBalance">0</span>
+        </div>
+    </header>
+
+    <!-- TAB 1: ROCKET GAME -->
+    <div id="tab-rocket" class="tab-content active">
+        <div class="game-stage" id="gameStage">
+            <div class="status-pill" id="gameStatusText">Ожидание ставки</div>
+            <canvas id="gameCanvas"></canvas>
+            <div class="multiplier-display" id="multiplierText">1.00x</div>
+        </div>
+
+        <div class="bet-controls">
+            <div class="bet-row">
+                <input type="number" id="betInput" value="10" min="1" style="margin-bottom:0; font-weight:700;">
+                <button type="button" class="quick-bet" onclick="setBet(10)">10 ⭐</button>
+                <button type="button" class="quick-bet" onclick="setBet(50)">50 ⭐</button>
+                <button type="button" class="quick-bet" onclick="setBet(100)">100 ⭐</button>
+            </div>
+            <button type="button" class="btn btn-primary" id="actionBtn" onclick="handleRocketAction()">Запустить ракету 🚀</button>
+        </div>
+    </div>
+
+    <!-- TAB 2: CASES -->
+    <div id="tab-cases" class="tab-content">
+        <div class="cases-grid">
+            <div class="case-card" onclick="openCase('winter')">
+                <span class="case-icon">❄️</span>
+                <div style="font-weight: 700; margin-bottom: 4px;">Зимний Кейс</div>
+                <div style="color: var(--gold); font-weight: 700; font-size: 14px;">50 ⭐</div>
+            </div>
+            <div class="case-card" onclick="openCase('nft')">
+                <span class="case-icon">💎</span>
+                <div style="font-weight: 700; margin-bottom: 4px;">NFT Pepe Кейс</div>
+                <div style="color: var(--gold); font-weight: 700; font-size: 14px;">150 ⭐</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- TAB 3: PROFILE & PROMO -->
+    <div id="tab-profile" class="tab-content">
+        <div class="section-card">
+            <h4 style="margin-bottom: 8px;">🎟 Промокод</h4>
+            <div style="display: flex; gap: 8px;">
+                <input type="text" id="promoInput" placeholder="Введите код" style="margin-bottom:0;">
+                <button type="button" class="btn btn-green" style="width: auto; padding: 0 18px;" onclick="activatePromo()">OK</button>
+            </div>
+        </div>
+
+        <div class="section-card">
+            <h4 style="margin-bottom: 4px;">🎒 Мои подарки и NFT</h4>
+            <p style="font-size: 12px; color: var(--muted);">Нажми на предмет, чтобы продать за ⭐</p>
+            <div class="inv-grid" id="inventoryGrid"></div>
+        </div>
+
+        <button type="button" class="btn" style="background: rgba(239,68,68,0.15); color: var(--red);" onclick="logout()">Выйти из аккаунта</button>
+    </div>
+</div>
+
+<nav>
+    <button type="button" class="nav-btn active" onclick="switchTab('rocket', this)">
+        <span class="nav-icon">🚀</span>
+        <span>Ракетка</span>
+    </button>
+    <button type="button" class="nav-btn" onclick="switchTab('cases', this)">
+        <span class="nav-icon">🎁</span>
+        <span>Кейсы</span>
+    </button>
+    <button type="button" class="nav-btn" onclick="switchTab('profile', this)">
+        <span class="nav-icon">👤</span>
+        <span>Профиль</span>
+    </button>
+</nav>
+
+<script>
+    // --- DIRECT SUPABASE REST API HELPER (NO EXTERNAL CDN NEEDED) ---
+    const SUPABASE_URL = 'https://omqfkyttmmjusrivebsa.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_Y2kiyVAYMqIbqSJ4mQpC1w_tGpH6qGL';
+
+    const db = {
+        async request(path, method = 'GET', body = null) {
+            const headers = {
+                'apikey': SUPABASE_KEY,
+                'Authorization': 'Bearer ' + SUPABASE_KEY,
+                'Content-Type': 'application/json',
+                'Prefer': 'return=representation'
+            };
+            const options = { method, headers };
+            if (body) options.body = JSON.stringify(body);
+            const res = await fetch(SUPABASE_URL + '/rest/v1/' + path, options);
+            if (!res.ok) {
+                const errText = await res.text();
+                throw new Error(errText || ('HTTP ' + res.status));
+            }
+            const text = await res.text();
+            return text ? JSON.parse(text) : null;
+        },
+        async getUser(login) {
+            const rows = await this.request('users?login=eq.' + encodeURIComponent(login) + '&select=*');
+            return rows && rows.length > 0 ? rows[0] : null;
+        },
+        async createUser(userObj) {
+            const rows = await this.request('users', 'POST', userObj);
+            return rows && rows.length > 0 ? rows[0] : userObj;
+        },
+        async updateUser(login, patch) {
+            await this.request('users?login=eq.' + encodeURIComponent(login), 'PATCH', patch);
+        },
+        async getPromo(code) {
+            const rows = await this.request('promocodes?code=eq.' + encodeURIComponent(code) + '&select=*');
+            return rows && rows.length > 0 ? rows[0] : null;
+        },
+        async updatePromo(code, patch) {
+            await this.request('promocodes?code=eq.' + encodeURIComponent(code), 'PATCH', patch);
+        }
+    };
+
+    const tg = window.Telegram && window.Telegram.WebApp;
+    if (tg) {
+        try { tg.ready(); tg.expand(); } catch (e) {}
+    }
+
+    let currentUser = null;
+    let isProcessing = false;
+    let offlineMode = false;
+
+    function showToast(msg) {
+        const t = document.getElementById('toast');
+        t.textContent = msg;
+        t.classList.add('show');
+        setTimeout(() => t.classList.remove('show'), 2800);
+    }
+
+    // --- SNOWFALL ENGINE ---
+    const snowCanvas = document.getElementById('snowCanvas');
+    const snowCtx = snowCanvas.getContext('2d');
+    let snowflakes = [];
+
+    function resizeSnow() {
+        snowCanvas.width = window.innerWidth;
+        snowCanvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeSnow);
+    resizeSnow();
+
+    for (let i = 0; i < 65; i++) {
+        snowflakes.push({
+            x: Math.random() * snowCanvas.width,
+            y: Math.random() * snowCanvas.height,
+            r: Math.random() * 2.5 + 1,
+            speed: Math.random() * 1.2 + 0.4,
+            drift: Math.random() * 0.6 - 0.3
+        });
+    }
+
+    function renderSnow() {
+        snowCtx.clearRect(0, 0, snowCanvas.width, snowCanvas.height);
+        snowCtx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+        snowCtx.beginPath();
+        for (let f of snowflakes) {
+            snowCtx.moveTo(f.x, f.y);
+            snowCtx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+            f.y += f.speed;
+            f.x += f.drift;
+            if (f.y > snowCanvas.height) { f.y = -5; f.x = Math.random() * snowCanvas.width; }
+            if (f.x > snowCanvas.width) f.x = 0;
+            if (f.x < 0) f.x = snowCanvas.width;
+        }
+        snowCtx.fill();
+        requestAnimationFrame(renderSnow);
+    }
+    renderSnow();
+
+    // --- AUTH & DB SYNC ---
+    async function initApp() {
+        const statusEl = document.getElementById('dbStatusText');
+        try {
+            await db.request('users?limit=1');
+            statusEl.textContent = 'База Supabase подключена ✅';
+            statusEl.style.color = '#10b981';
+        } catch (e) {
+            statusEl.textContent = 'Вход или создание аккаунта';
+        }
+
+        const savedLogin = localStorage.getItem('raketka_login');
+        if (savedLogin) {
+            try {
+                const user = await db.getUser(savedLogin);
+                if (user) {
+                    enterGame(user, false);
+                    return;
+                }
+            } catch (e) {
+                const localData = localStorage.getItem('raketka_user_' + savedLogin);
+                if (localData) {
+                    enterGame(JSON.parse(localData), true);
+                }
+            }
+        }
+    }
+
+    function enterGame(user, isOffline) {
+        currentUser = user;
+        offlineMode = isOffline;
+        if (!Array.isArray(currentUser.inventory)) currentUser.inventory = [];
+        if (typeof currentUser.balance !== 'number') currentUser.balance = Number(currentUser.balance) || 100;
+        localStorage.setItem('raketka_login', currentUser.login);
+        localStorage.setItem('raketka_user_' + currentUser.login, JSON.stringify(currentUser));
+        document.getElementById('authModal').style.display = 'none';
+        document.getElementById('connectionBadge').textContent = isOffline ? '● Local' : '● Supabase';
+        updateUI();
+    }
+
+    async function handleAuth() {
+        if (isProcessing) return;
+        const login = document.getElementById('authLogin').value.trim();
+        const password = document.getElementById('authPass').value.trim();
+
+        if (login.length < 3 || password.length < 3) {
+            showToast('Логин и пароль минимум 3 символа');
+            return;
+        }
+
+        isProcessing = true;
+        const btn = document.getElementById('authSubmitBtn');
+        btn.textContent = 'Входим...';
+
+        try {
+            const existing = await db.getUser(login);
+            if (existing) {
+                if (existing.password && existing.password !== password) {
+                    showToast('Неверный пароль!');
+                    isProcessing = false;
+                    btn.textContent = 'Войти / Создать аккаунт';
+                    return;
+                }
+                enterGame(existing, false);
+                showToast('С возвращением, ' + existing.login + '!');
+            } else {
+                const tgId = (tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.id)
+                    ? String(tg.initDataUnsafe.user.id)
+                    : String(Math.floor(Math.random() * 1000000000));
+
+                const newUser = {
+                    login: login,
+                    password: password,
+                    telegram_id: tgId,
+                    balance: 100,
+                    inventory: []
+                };
+                const created = await db.createUser(newUser);
+                enterGame(created, false);
+                showToast('Аккаунт создан! Бонус +100 ⭐');
+            }
+        } catch (err) {
+            // Fallback to local profile if DB schema differs or network is blocked
+            const localKey = 'raketka_user_' + login;
+            const saved = localStorage.getItem(localKey);
+            if (saved) {
+                const parsed = JSON.parse(saved);
+                if (parsed.password !== password) {
+                    showToast('Неверный пароль!');
+                    isProcessing = false;
+                    btn.textContent = 'Войти / Создать аккаунт';
+                    return;
+                }
+                enterGame(parsed, true);
+                showToast('Вход выполнен (локальный режим)');
+            } else {
+                const fallbackUser = { login, password, balance: 100, inventory: [] };
+                enterGame(fallbackUser, true);
+                showToast('Вход выполнен! Бонус +100 ⭐');
+            }
+        } finally {
+            isProcessing = false;
+            btn.textContent = 'Войти / Создать аккаунт';
+        }
+    }
+
+    document.getElementById('authSubmitBtn').addEventListener('click', handleAuth);
+
+    async function syncUser() {
+        if (!currentUser) return;
+        updateUI();
+        localStorage.setItem('raketka_user_' + currentUser.login, JSON.stringify(currentUser));
+        if (!offlineMode) {
+            try {
+                await db.updateUser(currentUser.login, {
+                    balance: Math.floor(currentUser.balance),
+                    inventory: currentUser.inventory
+                });
+            } catch (e) {}
+        }
+    }
+
+    function updateUI() {
+        if (!currentUser) return;
+        document.getElementById('displayUsername').textContent = currentUser.login;
+        document.getElementById('userAvatar').textContent = currentUser.login[0].toUpperCase();
+        document.getElementById('userBalance').textContent = Math.floor(currentUser.balance);
+        renderInventory();
+    }
+
+    function logout() {
+        localStorage.removeItem('raketka_login');
+        location.reload();
+    }
+
+    // --- ROCKET GAME ENGINE ---
+    const gCanvas = document.getElementById('gameCanvas');
+    const gCtx = gCanvas.getContext('2d');
+    let gameState = 'IDLE';
+    let multiplier = 1.00;
+    let crashPoint = 1.00;
+    let currentBet = 0;
+
+    let stars = [];
+    let fireParticles = [];
+    let explosionParticles = [];
+    let rocketPos = { x: 60, y: 200 };
+
+    function resizeGameCanvas() {
+        const rect = gCanvas.parentElement.getBoundingClientRect();
+        gCanvas.width = rect.width || 340;
+        gCanvas.height = rect.height || 270;
+        initStars();
+    }
+    window.addEventListener('resize', resizeGameCanvas);
+
+    function initStars() {
+        stars = [];
+        for (let i = 0; i < 45; i++) {
+            stars.push({
+                x: Math.random() * gCanvas.width,
+                y: Math.random() * gCanvas.height,
+                size: Math.random() * 2 + 0.5,
+                speed: Math.random() * 2 + 0.5
+            });
+        }
+    }
+
+    function setBet(val) {
+        if (gameState === 'FLYING') return;
+        document.getElementById('betInput').value = val;
+    }
+
+    async function handleRocketAction() {
+        if (!currentUser) return;
+        const btn = document.getElementById('actionBtn');
+
+        if (gameState === 'IDLE' || gameState === 'CRASHED') {
+            const bet = parseInt(document.getElementById('betInput').value);
+            if (isNaN(bet) || bet <= 0) return showToast('Введите корректную ставку');
+            if (currentUser.balance < bet) return showToast('Недостаточно звёзд ⭐');
+
+            currentUser.balance -= bet;
+            currentBet = bet;
+            await syncUser();
+
+            const r = Math.random();
+            crashPoint = r < 0.05 ? 1.00 : Math.max(1.05, +(0.95 / (1 - r)).toFixed(2));
+            if (crashPoint > 50) crashPoint = 50;
+
+            multiplier = 1.00;
+            gameState = 'FLYING';
+            explosionParticles = [];
+            fireParticles = [];
+            rocketPos = { x: 60, y: gCanvas.height - 55 };
+
+            document.getElementById('gameStatusText').textContent = 'В полёте!';
+            document.getElementById('multiplierText').style.color = '#ffffff';
+            btn.className = 'btn btn-gold';
+            btn.textContent = 'Забрать ' + bet + ' ⭐';
+        } else if (gameState === 'FLYING') {
+            const winAmount = Math.floor(currentBet * multiplier);
+            currentUser.balance += winAmount;
+            gameState = 'IDLE';
+            document.getElementById('mainApp').classList.remove('shaking');
+            document.getElementById('gameStatusText').textContent = 'Выигрыш +' + winAmount + ' ⭐';
+            document.getElementById('multiplierText').style.color = 'var(--green)';
+            btn.className = 'btn btn-primary';
+            btn.textContent = 'Запустить ракету 🚀';
+            showToast('Успех! Забрано ' + winAmount + ' ⭐ (' + multiplier.toFixed(2) + 'x)');
+            await syncUser();
+        }
+    }
+
+    function triggerExplosion(x, y) {
+        for (let i = 0; i < 45; i++) {
+            const angle = Math.random() * Math.PI * 2;
+            const speed = Math.random() * 6 + 2;
+            explosionParticles.push({
+                x, y,
+                vx: Math.cos(angle) * speed,
+                vy: Math.sin(angle) * speed,
+                life: 1.0,
+                color: ['#ef4444', '#f59e0b', '#fde047', '#ffffff'][Math.floor(Math.random() * 4)],
+                size: Math.random() * 5 + 2
+            });
+        }
+    }
+
+    function gameLoop() {
+        gCtx.clearRect(0, 0, gCanvas.width, gCanvas.height);
+
+        const speedMult = gameState === 'FLYING' ? (1 + multiplier * 0.8) : 0.4;
+        gCtx.fillStyle = '#ffffff';
+        for (let s of stars) {
+            s.x -= s.speed * speedMult;
+            s.y += s.speed * speedMult * 0.4;
+            if (s.x < 0) s.x = gCanvas.width;
+            if (s.y > gCanvas.height) s.y = 0;
+            gCtx.globalAlpha = Math.min(1, s.size / 2.5);
+            gCtx.beginPath();
+            gCtx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
+            gCtx.fill();
+        }
+        gCtx.globalAlpha = 1;
+
+        if (gameState === 'FLYING') {
+            multiplier += 0.006 * Math.pow(multiplier, 0.55);
+            document.getElementById('multiplierText').textContent = multiplier.toFixed(2) + 'x';
+            document.getElementById('actionBtn').textContent = 'Забрать ' + Math.floor(currentBet * multiplier) + ' ⭐';
+
+            if (multiplier >= 2.0) {
+                document.getElementById('mainApp').classList.add('shaking');
+            }
+
+            const targetX = Math.min(gCanvas.width - 75, 60 + (multiplier - 1) * 45);
+            const targetY = Math.max(55, (gCanvas.height - 55) - (multiplier - 1) * 32);
+            rocketPos.x += (targetX - rocketPos.x) * 0.08;
+            rocketPos.y += (targetY - rocketPos.y) * 0.08;
+
+            for (let i = 0; i < 3; i++) {
+                fireParticles.push({
+                    x: rocketPos.x - 14,
+                    y: rocketPos.y + 12,
+                    vx: -Math.random() * 3 - 1.5,
+                    vy: Math.random() * 2 + 0.5,
+                    life: 1.0,
+                    size: Math.random() * 6 + 3
+                });
+            }
+
+            if (multiplier >= crashPoint) {
+                multiplier = crashPoint;
+                gameState = 'CRASHED';
+                document.getElementById('mainApp').classList.remove('shaking');
+                document.getElementById('multiplierText').textContent = multiplier.toFixed(2) + 'x';
+                document.getElementById('multiplierText').style.color = 'var(--red)';
+                document.getElementById('gameStatusText').textContent = 'Улетела! 💥';
+                const btn = document.getElementById('actionBtn');
+                btn.className = 'btn btn-primary';
+                btn.textContent = 'Запустить ракету 🚀';
+                triggerExplosion(rocketPos.x, rocketPos.y);
+            }
+        }
+
+        for (let i = fireParticles.length - 1; i >= 0; i--) {
+            let p = fireParticles[i];
+            p.x += p.vx;
+            p.y += p.vy;
+            p.life -= 0.04;
+            if (p.life <= 0) { fireParticles.splice(i, 1); continue; }
+            gCtx.globalAlpha = p.life;
+            gCtx.fillStyle = p.life > 0.5 ? '#f59e0b' : '#ef4444';
+            gCtx.beginPath();
+            gCtx.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2);
+            gCtx.fill();
+        }
+        gCtx.globalAlpha = 1;
+
+        if (gameState !== 'CRASHED') {
+            gCtx.save();
+            gCtx.translate(rocketPos.x, rocketPos.y);
+            const wiggle = gameState === 'FLYING' ? Math.sin(Date.now() * 0.03) * 0.05 : 0;
+            gCtx.rotate(wiggle);
+            gCtx.font = '40px serif';
+            gCtx.textAlign = 'center';
+            gCtx.textBaseline = 'middle';
+            gCtx.fillText('🚀', 0, 0);
+            gCtx.restore();
+        }
+
+        for (let i = explosionParticles.length - 1; i >= 0; i--) {
+            let ep = explosionParticles[i];
+            ep.x += ep.vx;
+            ep.y += ep.vy;
+            ep.life -= 0.025;
+            if (ep.life <= 0) { explosionParticles.splice(i, 1); continue; }
+            gCtx.globalAlpha = ep.life;
+            gCtx.fillStyle = ep.color;
+            gCtx.beginPath();
+            gCtx.arc(ep.x, ep.y, ep.size, 0, Math.PI * 2);
+            gCtx.fill();
+        }
+        gCtx.globalAlpha = 1;
+
+        requestAnimationFrame(gameLoop);
+    }
+
+    // --- CASES & NFT DROP ANIMATION ---
+    const CASE_ITEMS = {
+        winter: [
+            { name: 'Снежинка', emoji: '❄️', price: 25, isNft: false },
+            { name: 'Ёлочка', emoji: '🎄', price: 45, isNft: false },
+            { name: 'Снеговик', emoji: '⛄', price: 70, isNft: false },
+            { name: 'Winter Pepe NFT', emoji: '🐸', price: 250, isNft: true }
+        ],
+        nft: [
+            { name: 'Мишка Тедди', emoji: '🧸', price: 90, isNft: false },
+            { name: 'Космо-шлем NFT', emoji: '👨‍🚀', price: 300, isNft: true },
+            { name: 'Pepe King NFT', emoji: '👑', price: 500, isNft: true },
+            { name: 'Алмазная Ракета NFT', emoji: '💎', price: 800, isNft: true }
+        ]
+    };
+
+    async function openCase(type) {
+        if (!currentUser || isProcessing) return;
+        const cost = type === 'winter' ? 50 : 150;
+        if (currentUser.balance < cost) return showToast('Нужно ' + cost + ' ⭐');
+
+        isProcessing = true;
+        currentUser.balance -= cost;
+        await syncUser();
+
+        const pool = CASE_ITEMS[type];
+        const winItem = pool[Math.floor(Math.random() * pool.length)];
+
+        const modal = document.getElementById('caseModal');
+        const track = document.getElementById('rouletteTrack');
+        const winIndex = 28;
+        track.style.transition = 'none';
+        track.style.transform = 'translateX(0px)';
+        track.innerHTML = '';
+
+        for (let i = 0; i < 35; i++) {
+            const item = i === winIndex ? winItem : pool[Math.floor(Math.random() * pool.length)];
+            const div = document.createElement('div');
+            div.className = 'roulette-item' + (item.isNft ? ' nft-rare' : '');
+            div.innerHTML = '<div style="font-size:32px;">' + item.emoji + '</div><div style="font-size:10px; margin-top:4px;">' + item.price + ' ⭐</div>';
+            track.appendChild(div);
+        }
+
+        document.getElementById('rouletteWindow').style.display = 'block';
+        document.getElementById('rewardPreview').style.display = 'none';
+        document.getElementById('closeCaseBtn').style.display = 'none';
+        document.getElementById('nftGlow').style.display = 'none';
+        document.getElementById('caseModalTitle').textContent = 'Крутим кейс...';
+        modal.style.display = 'flex';
+
+        setTimeout(() => {
+            const itemWidth = 100;
+            const windowCenter = document.getElementById('rouletteWindow').offsetWidth / 2;
+            const offset = -(winIndex * itemWidth - windowCenter + itemWidth / 2);
+            track.style.transition = 'transform 4.2s cubic-bezier(0.12, 0.85, 0.22, 1)';
+            track.style.transform = 'translateX(' + offset + 'px)';
+        }, 50);
+
+        setTimeout(async () => {
+            document.getElementById('rouletteWindow').style.display = 'none';
+            document.getElementById('caseModalTitle').textContent = winItem.isNft ? '🎉 ВЫПАЛ NFT!' : 'Ваш приз!';
+            document.getElementById('rewardEmoji').textContent = winItem.emoji;
+            document.getElementById('rewardName').textContent = winItem.name + ' (' + winItem.price + ' ⭐)';
+            document.getElementById('rewardRarity').textContent = winItem.isNft ? '✨ Коллекционный NFT подарок' : 'Обычный подарок';
+            document.getElementById('rewardPreview').style.display = 'block';
+            document.getElementById('closeCaseBtn').style.display = 'block';
+            if (winItem.isNft) document.getElementById('nftGlow').style.display = 'block';
+
+            currentUser.inventory.push(winItem);
+            await syncUser();
+            isProcessing = false;
+        }, 4400);
+    }
+
+    function closeCaseModal() {
+        document.getElementById('caseModal').style.display = 'none';
+    }
+
+    // --- INVENTORY & PROMOCODES ---
+    function renderInventory() {
+        const grid = document.getElementById('inventoryGrid');
+        grid.innerHTML = '';
+        if (!currentUser.inventory || currentUser.inventory.length === 0) {
+            grid.innerHTML = '<div style="grid-column: 1/-1; color: var(--muted); font-size: 13px; padding: 12px 0;">Пока пусто — открой кейс!</div>';
+            return;
+        }
+        currentUser.inventory.forEach((item, idx) => {
+            const el = document.createElement('div');
+            el.className = 'inv-item' + (item.isNft ? ' nft' : '');
+            el.innerHTML = '<div style="font-size:28px;">' + item.emoji + '</div><div style="font-weight:700; margin:4px 0;">' + item.name + '</div><div style="color:var(--gold);">' + item.price + ' ⭐</div>';
+            el.onclick = () => sellItem(idx);
+            grid.appendChild(el);
+        });
+    }
+
+    async function sellItem(index) {
+        const item = currentUser.inventory[index];
+        if (!item) return;
+        currentUser.inventory.splice(index, 1);
+        currentUser.balance += item.price;
+        showToast('Продано: ' + item.name + ' за ' + item.price + ' ⭐');
+        await syncUser();
+    }
+
+    async function activatePromo() {
+        const code = document.getElementById('promoInput').value.trim();
+        if (!code || !currentUser) return;
+
+        try {
+            const promo = await db.getPromo(code);
+            if (!promo) return showToast('Промокод не найден');
+            if (promo.uses !== undefined && promo.uses !== null && promo.uses <= 0) {
+                return showToast('Промокод закончился');
+            }
+
+            const reward = promo.reward || promo.amount || 50;
+            currentUser.balance += reward;
+            document.getElementById('promoInput').value = '';
+
+            if (promo.uses !== undefined && promo.uses !== null) {
+                await db.updatePromo(code, { uses: promo.uses - 1 });
+            }
+            await syncUser();
+            showToast('Активировано! +' + reward + ' ⭐');
+        } catch (e) {
+            showToast('Ошибка проверки промокода');
+        }
+    }
+
+    // --- NAVIGATION ---
+    function switchTab(tabId, btnEl) {
+        document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+        document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+        document.getElementById('tab-' + tabId).classList.add('active');
+        btnEl.classList.add('active');
+        if (tabId === 'rocket') resizeGameCanvas();
+    }
+
+    // INIT
+    resizeGameCanvas();
+    gameLoop();
+    initApp();
+</script>
+</body>
+</html>

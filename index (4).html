@@ -1,0 +1,769 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Ракетка Mini App — Обновление</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        :root {
+            --bg: #0b0e14;
+            --card: #151a24;
+            --card-hover: #1e2533;
+            --accent: #3b82f6;
+            --accent-glow: rgba(59, 130, 246, 0.4);
+            --gold: #fbbf24;
+            --nft: #a855f7;
+            --green: #10b981;
+            --red: #ef4444;
+            --text: #f3f4f6;
+            --muted: #9ca3af;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+        body { background: var(--bg); color: var(--text); padding-bottom: 85px; overflow-x: hidden; }
+        
+        #auth-screen {
+            position: fixed; inset: 0; background: var(--bg); z-index: 1000;
+            display: flex; flex-direction: column; justify-content: center; padding: 24px;
+        }
+        .auth-box {
+            background: var(--card); padding: 24px; border-radius: 16px;
+            border: 1px solid #262f40; max-width: 400px; width: 100%; margin: 0 auto;
+        }
+        .auth-box h2 { text-align: center; margin-bottom: 8px; }
+        .auth-box p { color: var(--muted); font-size: 13px; text-align: center; margin-bottom: 20px; }
+        
+        input, select {
+            width: 100%; padding: 12px 14px; margin-bottom: 12px; border-radius: 10px;
+            border: 1px solid #2d3748; background: #0f131a; color: #fff; font-size: 15px;
+        }
+        button {
+            width: 100%; padding: 12px; border: none; border-radius: 10px;
+            background: var(--accent); color: #fff; font-weight: 600; font-size: 15px; cursor: pointer;
+        }
+        button:active { transform: scale(0.98); }
+        button.gold { background: linear-gradient(135deg, #f59e0b, #d97706); color: #000; }
+        button.green { background: var(--green); }
+        button.red { background: var(--red); }
+        button.secondary { background: #262f40; color: var(--text); }
+
+        header {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 14px 16px; background: var(--card); border-bottom: 1px solid #1f2736;
+            position: sticky; top: 0; z-index: 50;
+        }
+        .user-badge { font-weight: 600; font-size: 14px; }
+        .stars-badge {
+            background: rgba(251, 191, 36, 0.15); color: var(--gold);
+            padding: 6px 12px; border-radius: 20px; font-weight: 700; font-size: 14px;
+            border: 1px solid rgba(251, 191, 36, 0.3);
+        }
+
+        .tab-content { display: none; padding: 16px; max-width: 500px; margin: 0 auto; }
+        .tab-content.active { display: block; }
+        .card { background: var(--card); border-radius: 14px; padding: 16px; margin-bottom: 14px; border: 1px solid #1f2736; }
+        .card h3 { font-size: 16px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; }
+
+        .rocket-arena {
+            height: 200px; background: radial-gradient(circle at bottom, #1e293b, #0b0e14);
+            border-radius: 14px; position: relative; display: flex; flex-direction: column;
+            align-items: center; justify-content: center; margin-bottom: 14px; overflow: hidden;
+            border: 1px solid #262f40;
+        }
+        #multiplier { font-size: 42px; font-weight: 800; z-index: 2; }
+        #rocket-emoji { font-size: 40px; transition: transform 0.2s; z-index: 2; }
+
+        .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .item-card {
+            background: #0f131a; border: 1px solid #262f40; border-radius: 12px;
+            padding: 12px; text-align: center; position: relative;
+        }
+        .item-card.nft { border-color: var(--nft); box-shadow: 0 0 12px rgba(168, 85, 247, 0.2); }
+        .nft-tag {
+            position: absolute; top: 6px; right: 6px; background: var(--nft);
+            font-size: 10px; font-weight: 800; padding: 2px 6px; border-radius: 6px;
+        }
+        .item-icon { font-size: 32px; margin-bottom: 6px; }
+        .item-name { font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+        .item-price { font-size: 12px; color: var(--gold); margin-bottom: 8px; }
+
+        .pass-tier {
+            display: flex; align-items: center; justify-content: space-between;
+            background: #0f131a; padding: 12px; border-radius: 10px; margin-bottom: 8px;
+            border: 1px solid #262f40;
+        }
+        .pass-tier.unlocked { border-color: var(--green); }
+        .progress-bar { width: 100%; height: 8px; background: #0f131a; border-radius: 4px; overflow: hidden; margin: 10px 0; }
+        .progress-fill { height: 100%; background: var(--accent); width: 0%; transition: width 0.3s; }
+
+        nav {
+            position: fixed; bottom: 0; left: 0; right: 0; background: var(--card);
+            display: flex; justify-content: space-around; padding: 8px 4px;
+            border-top: 1px solid #1f2736; z-index: 50;
+        }
+        .nav-btn {
+            background: none; border: none; color: var(--muted); font-size: 11px;
+            display: flex; flex-direction: column; align-items: center; gap: 4px; width: auto; padding: 4px 8px;
+        }
+        .nav-btn.active { color: var(--accent); }
+        .nav-btn span { font-size: 18px; }
+
+        #toast {
+            position: fixed; top: 70px; left: 50%; transform: translateX(-50%);
+            background: #1e293b; color: #fff; padding: 10px 18px; border-radius: 20px;
+            font-size: 13px; font-weight: 600; z-index: 999; display: none;
+            border: 1px solid var(--accent); box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+        }
+    </style>
+</head>
+<body>
+
+<div id="toast"></div>
+
+<div id="auth-screen">
+    <div class="auth-box">
+        <h2>🚀 Ракетка Mini App</h2>
+        <p>Придумайте логин и пароль или войдите в существующий аккаунт для сохранения прогресса и обмена подарками</p>
+        <input type="text" id="auth-login" placeholder="Ваш уникальный логин (например, alex77)">
+        <input type="password" id="auth-pass" placeholder="Пароль">
+        <button onclick="handleAuth()">Войти / Создать аккаунт</button>
+    </div>
+</div>
+
+<header>
+    <div class="user-badge">👤 <span id="header-login">...</span></div>
+    <div class="stars-badge">⭐️ <span id="header-stars">0</span></div>
+</header>
+
+<div id="tab-game" class="tab-content active">
+    <div class="rocket-arena">
+        <div id="rocket-emoji">🚀</div>
+        <div id="multiplier">1.00x</div>
+    </div>
+    <div class="card">
+        <input type="number" id="bet-amount" value="10" min="1" placeholder="Ставка в звёздах">
+        <button id="rocket-btn" onclick="toggleRocket()">Запустить ракету</button>
+    </div>
+    <div class="card">
+        <h3>🎁 Активация промокода</h3>
+        <div style="display:flex; gap:8px;">
+            <input type="text" id="promo-input" placeholder="Введите код" style="margin:0;">
+            <button onclick="redeemPromo()" style="width:120px;">Ввести</button>
+        </div>
+    </div>
+</div>
+
+<div id="tab-cases" class="tab-content">
+    <div class="card">
+        <h3>📦 Кейсы с подарками и NFT</h3>
+        <div class="grid-2" id="cases-list"></div>
+    </div>
+</div>
+
+<div id="tab-pass" class="tab-content">
+    <div class="card">
+        <h3>🏆 Ивент-Пасс: Сезон NFT</h3>
+        <div style="font-size:13px; color:var(--muted);">Опыт: <b id="pass-xp-text" style="color:#fff;">0</b> XP</div>
+        <div class="progress-bar"><div class="progress-fill" id="pass-progress"></div></div>
+        <button id="buy-premium-btn" class="gold" onclick="buyPremiumPass()">Купить Премиум Пасс (250 ⭐️)</button>
+    </div>
+
+    <div class="card">
+        <h3>📋 Задания сезона</h3>
+        <div id="tasks-list" style="font-size:13px; line-height:1.8;"></div>
+    </div>
+
+    <div class="card">
+        <h3>🎁 Награды уровней</h3>
+        <div id="pass-tiers-list"></div>
+    </div>
+</div>
+
+<div id="tab-social" class="tab-content">
+    <div class="card">
+        <h3>💸 Перевод звёзд по логину</h3>
+        <input type="text" id="transfer-to" placeholder="Логин получателя">
+        <input type="number" id="transfer-amount" placeholder="Количество звёзд">
+        <button onclick="transferStars()">Отправить звёзды</button>
+    </div>
+
+    <div class="card">
+        <h3>🤝 Предложить обмен (Трейд)</h3>
+        <input type="text" id="trade-to" placeholder="Логин игрока для обмена">
+        <select id="trade-my-gift">
+            <option value="">-- Выберите ваш подарок (необязательно) --</option>
+        </select>
+        <input type="number" id="trade-my-stars" placeholder="Ваша доплата звёздами (0 если без доплаты)" value="0">
+        <input type="number" id="trade-req-stars" placeholder="Сколько звёзд хотите взамен (0 если дарите)" value="0">
+        <button class="green" onclick="createTrade()">Отправить предложение обмена</button>
+    </div>
+
+    <div class="card">
+        <h3>📩 Входящие обмены</h3>
+        <div id="incoming-trades">Нет активных предложений</div>
+    </div>
+</div>
+
+<div id="tab-profile" class="tab-content">
+    <div class="card">
+        <h3>🎒 Мой инвентарь</h3>
+        <div class="grid-2" id="inventory-list"></div>
+    </div>
+
+    <div class="card" id="admin-panel">
+        <h3>🛠 Админ-панель: Создать промокод</h3>
+        <input type="text" id="adm-code" placeholder="Название кода (например, BONUS50)">
+        <input type="number" id="adm-stars" placeholder="Награда в звёздах" value="50">
+        <select id="adm-gift">
+            <option value="">Без подарка</option>
+            <option value='{"name":"NFT Pepe","icon":"🐸","isNft":true,"price":500}'>NFT Pepe 🐸</option>
+            <option value='{"name":"NFT Космо-Шлем","icon":"👩‍🚀","isNft":true,"price":350}'>NFT Космо-Шлем 👩‍🚀</option>
+            <option value='{"name":"Золотой Мишка","icon":"🧸","isNft":false,"price":50}'>Золотой Мишка 🧸</option>
+        </select>
+        <input type="number" id="adm-uses" placeholder="Лимит активаций" value="50">
+        <button class="gold" onclick="createAdminPromo()">Опубликовать промокод для всех</button>
+    </div>
+    
+    <button class="secondary" onclick="logout()">Выйти из аккаунта</button>
+</div>
+
+<nav>
+    <button class="nav-btn active" onclick="switchTab('game', this)"><span>🚀</span>Игра</button>
+    <button class="nav-btn" onclick="switchTab('cases', this)"><span>📦</span>Кейсы</button>
+    <button class="nav-btn" onclick="switchTab('pass', this)"><span>🏆</span>Пасс</button>
+    <button class="nav-btn" onclick="switchTab('social', this)"><span>🤝</span>Обмен</button>
+    <button class="nav-btn" onclick="switchTab('profile', this)"><span>👤</span>Профиль</button>
+</nav>
+
+<script>
+    // ==========================================
+    // НАСТРОЙКИ SUPABASE (Вставьте свои данные!)
+    // ==========================================
+    const SUPABASE_URL = 'https://YOUR_PROJECT_ID.supabase.co';
+    const SUPABASE_ANON_KEY = 'YOUR_ANON_PUBLIC_KEY';
+    
+    const ADMIN_TELEGRAM_ID = ''; 
+
+    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    const tg = window.Telegram?.WebApp;
+    if (tg) tg.expand();
+
+    let currentUser = null;
+    let rocketInterval = null;
+    let currentMult = 1.0;
+    let isFlying = false;
+    let currentBet = 0;
+
+    const CASES = [
+        {
+            id: 'start', name: 'Стартовый кейс', price: 25, icon: '📦',
+            items: [
+                { name: '15 Звёзд', icon: '⭐️', stars: 15, chance: 50 },
+                { name: 'Золотой Мишка', icon: '🧸', isNft: false, price: 40, chance: 35 },
+                { name: 'Кристалл', icon: '💎', isNft: false, price: 80, chance: 13 },
+                { name: 'NFT Космо-Шлем', icon: '👩‍🚀', isNft: true, price: 350, chance: 2 }
+            ]
+        },
+        {
+            id: 'nft_box', name: 'NFT Премиум Кейс', price: 150, icon: '🌌',
+            items: [
+                { name: '100 Звёзд', icon: '⭐️', stars: 100, chance: 55 },
+                { name: 'Золотая Ракета', icon: '🚀', isNft: false, price: 200, chance: 30 },
+                { name: 'NFT Pepe 3D', icon: '🐸', isNft: true, price: 500, chance: 10 },
+                { name: 'NFT Корона Бога', icon: '👑', isNft: true, price: 1000, chance: 5 }
+            ]
+        }
+    ];
+
+    const PASS_TIERS = [
+        { level: 1, xp: 100, free: { type: 'stars', val: 30, label: '30 ⭐️' }, prem: { type: 'stars', val: 100, label: '100 ⭐️' } },
+        { level: 2, xp: 250, free: { type: 'gift', item: { name: 'Мишка Пасса', icon: '🧸', isNft: false, price: 50 }, label: 'Мишка 🧸' }, prem: { type: 'gift', item: { name: 'NFT Кибер-Кот', icon: '🐱', isNft: true, price: 400 }, label: 'NFT Кибер-Кот 🐱' } },
+        { level: 3, xp: 500, free: { type: 'stars', val: 100, label: '100 ⭐️' }, prem: { type: 'gift', item: { name: 'NFT Легендарный Пепе', icon: '🐸', isNft: true, price: 800 }, label: 'NFT Легендарный Пепе 🐸' } }
+    ];
+
+    function showToast(msg) {
+        const t = document.getElementById('toast');
+        t.innerText = msg;
+        t.style.display = 'block';
+        setTimeout(() => t.style.display = 'none', 3000);
+    }
+
+    async function hashPassword(str) {
+        const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+        return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    async function handleAuth() {
+        const login = document.getElementById('auth-login').value.trim().toLowerCase();
+        const pass = document.getElementById('auth-pass').value.trim();
+        if (login.length < 3 || pass.length < 4) return showToast('Логин от 3 символов, пароль от 4');
+
+        const passHash = await hashPassword(pass);
+        const tgId = tg?.initDataUnsafe?.user?.id?.toString() || null;
+
+        const { data: existing } = await db.from('users').select('*').eq('login', login).single();
+
+        if (existing) {
+            if (existing.password_hash !== passHash) return showToast('Неверный пароль!');
+            currentUser = existing;
+        } else {
+            const { data: created, error } = await db.from('users').insert([{
+                login: login,
+                password_hash: passHash,
+                telegram_id: tgId,
+                stars: 50
+            }]).select().single();
+
+            if (error) return showToast('Ошибка создания: ' + error.message);
+            currentUser = created;
+            showToast('Аккаунт создан! Бонус 50 ⭐️');
+        }
+
+        localStorage.setItem('raketka_saved_login', login);
+        localStorage.setItem('raketka_saved_hash', passHash);
+        initApp();
+    }
+
+    async function autoLogin() {
+        const savedLogin = localStorage.getItem('raketka_saved_login');
+        const savedHash = localStorage.getItem('raketka_saved_hash');
+        if (!savedLogin || !savedHash) return;
+
+        const { data } = await db.from('users').select('*').eq('login', savedLogin).eq('password_hash', savedHash).single();
+        if (data) {
+            currentUser = data;
+            initApp();
+        }
+    }
+
+    function logout() {
+        localStorage.removeItem('raketka_saved_login');
+        localStorage.removeItem('raketka_saved_hash');
+        location.reload();
+    }
+
+    async function syncUser() {
+        if (!currentUser) return;
+        const { data } = await db.from('users').select('*').eq('id', currentUser.id).single();
+        if (data) {
+            currentUser = data;
+            updateUI();
+        }
+    }
+
+    async function saveUser(updates) {
+        const { data, error } = await db.from('users').update(updates).eq('id', currentUser.id).select().single();
+        if (!error && data) {
+            currentUser = data;
+            updateUI();
+        }
+    }
+
+    function initApp() {
+        document.getElementById('auth-screen').style.display = 'none';
+        const tgId = tg?.initDataUnsafe?.user?.id?.toString();
+        if (ADMIN_TELEGRAM_ID && tgId !== ADMIN_TELEGRAM_ID) {
+            document.getElementById('admin-panel').style.display = 'none';
+        }
+        renderCases();
+        updateUI();
+        loadIncomingTrades();
+    }
+
+    function updateUI() {
+        document.getElementById('header-login').innerText = currentUser.login;
+        document.getElementById('header-stars').innerText = currentUser.stars;
+        renderInventory();
+        renderPass();
+    }
+
+    function switchTab(tabId, btn) {
+        document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+        document.querySelectorAll('.nav-btn').forEach(el => el.classList.remove('active'));
+        document.getElementById('tab-' + tabId).classList.add('active');
+        btn.classList.add('active');
+        syncUser();
+        if (tabId === 'social') loadIncomingTrades();
+    }
+
+    async function toggleRocket() {
+        const btn = document.getElementById('rocket-btn');
+        if (!isFlying) {
+            const bet = parseInt(document.getElementById('bet-amount').value);
+            if (!bet || bet <= 0 || bet > currentUser.stars) return showToast('Недостаточно звёзд!');
+
+            currentBet = bet;
+            await saveUser({ stars: currentUser.stars - bet });
+
+            isFlying = true;
+            currentMult = 1.00;
+            btn.innerText = 'Забрать выигрыш';
+            btn.classList.add('green');
+
+            const crashPoint = (Math.random() < 0.25) ? 1.05 : (1 + Math.random() * 4.5);
+
+            rocketInterval = setInterval(async () => {
+                currentMult += 0.04;
+                document.getElementById('multiplier').innerText = currentMult.toFixed(2) + 'x';
+                document.getElementById('rocket-emoji').style.transform = `translateY(-${Math.min(currentMult * 15, 70)}px)`;
+
+                if (currentMult >= crashPoint) {
+                    clearInterval(rocketInterval);
+                    isFlying = false;
+                    document.getElementById('multiplier').innerText = '💥 Улетела (' + crashPoint.toFixed(2) + 'x)';
+                    document.getElementById('rocket-emoji').style.transform = 'translateY(0)';
+                    btn.innerText = 'Запустить ракету';
+                    btn.classList.remove('green');
+                    addTaskProgress('games', 1, 25);
+                }
+            }, 100);
+        } else {
+            clearInterval(rocketInterval);
+            isFlying = false;
+            const win = Math.floor(currentBet * currentMult);
+            const is3x = currentMult >= 3.0 ? 1 : 0;
+            
+            document.getElementById('rocket-emoji').style.transform = 'translateY(0)';
+            btn.innerText = 'Запустить ракету';
+            btn.classList.remove('green');
+            showToast(`Вы забрали ${win} ⭐️!`);
+
+            const prog = currentUser.tasks_progress || { games: 0, cases: 0, win_3x: 0 };
+            prog.games += 1;
+            prog.win_3x += is3x;
+
+            await saveUser({
+                stars: currentUser.stars + win,
+                pass_xp: currentUser.pass_xp + 25 + (is3x * 50),
+                tasks_progress: prog
+            });
+        }
+    }
+
+    async function addTaskProgress(key, amount, xpAdd) {
+        const prog = currentUser.tasks_progress || { games: 0, cases: 0, win_3x: 0 };
+        prog[key] = (prog[key] || 0) + amount;
+        await saveUser({ pass_xp: currentUser.pass_xp + xpAdd, tasks_progress: prog });
+    }
+
+    async function createAdminPromo() {
+        const code = document.getElementById('adm-code').value.trim().toUpperCase();
+        const stars = parseInt(document.getElementById('adm-stars').value) || 0;
+        const giftRaw = document.getElementById('adm-gift').value;
+        const maxUses = parseInt(document.getElementById('adm-uses').value) || 1;
+
+        if (!code) return showToast('Введите название промокода!');
+        const giftObj = giftRaw ? JSON.parse(giftRaw) : null;
+
+        const { error } = await db.from('promocodes').upsert([{
+            code: code,
+            reward_stars: stars,
+            reward_gift: giftObj,
+            max_uses: maxUses,
+            used_by: []
+        }]);
+
+        if (error) return showToast('Ошибка: ' + error.message);
+        showToast(`Промокод ${code} создан для всех игроков!`);
+    }
+
+    async function redeemPromo() {
+        const code = document.getElementById('promo-input').value.trim().toUpperCase();
+        if (!code) return;
+
+        const { data: promo, error } = await db.from('promocodes').select('*').eq('code', code).single();
+        if (error || !promo) return showToast('Промокод не найден!');
+
+        const usedBy = promo.used_by || [];
+        if (usedBy.includes(currentUser.login)) return showToast('Вы уже активировали этот код!');
+        if (usedBy.length >= promo.max_uses) return showToast('Лимит активаций исчерпан!');
+
+        usedBy.push(currentUser.login);
+        await db.from('promocodes').update({ used_by: usedBy }).eq('code', code);
+
+        const newInv = [...(currentUser.inventory || [])];
+        if (promo.reward_gift) {
+            newInv.push({ ...promo.reward_gift, uid: Date.now() });
+        }
+
+        await saveUser({
+            stars: currentUser.stars + (promo.reward_stars || 0),
+            inventory: newInv
+        });
+
+        document.getElementById('promo-input').value = '';
+        showToast(`Успешно! +${promo.reward_stars} ⭐️` + (promo.reward_gift ? ` и ${promo.reward_gift.name}` : ''));
+    }
+
+    function renderCases() {
+        const container = document.getElementById('cases-list');
+        container.innerHTML = CASES.map(c => `
+            <div class="item-card">
+                <div class="item-icon">${c.icon}</div>
+                <div class="item-name">${c.name}</div>
+                <div class="item-price">${c.price} ⭐️</div>
+                <button onclick="openCase('${c.id}')">Открыть</button>
+            </div>
+        `).join('');
+    }
+
+    async function openCase(caseId) {
+        const box = CASES.find(c => c.id === caseId);
+        if (currentUser.stars < box.price) return showToast('Недостаточно звёзд!');
+
+        const roll = Math.random() * 100;
+        let sum = 0;
+        let won = box.items[0];
+        for (const item of box.items) {
+            sum += item.chance;
+            if (roll <= sum) { won = item; break; }
+        }
+
+        let newStars = currentUser.stars - box.price;
+        const newInv = [...(currentUser.inventory || [])];
+
+        if (won.stars) {
+            newStars += won.stars;
+        } else {
+            newInv.push({ name: won.name, icon: won.icon, isNft: won.isNft, price: won.price, uid: Date.now() });
+        }
+
+        const prog = currentUser.tasks_progress || { games: 0, cases: 0, win_3x: 0 };
+        prog.cases += 1;
+
+        await saveUser({
+            stars: newStars,
+            inventory: newInv,
+            pass_xp: currentUser.pass_xp + 40,
+            tasks_progress: prog
+        });
+
+        showToast(`Выпало: ${won.icon} ${won.name}!`);
+    }
+
+    function renderInventory() {
+        const inv = currentUser.inventory || [];
+        const list = document.getElementById('inventory-list');
+        const select = document.getElementById('trade-my-gift');
+
+        select.innerHTML = '<option value="">-- Без подарка (только звёзды) --</option>' +
+            inv.map((item, idx) => `<option value="${idx}">${item.icon} ${item.name} ${item.isNft ? '[NFT]' : ''}</option>`).join('');
+
+        if (inv.length === 0) {
+            list.innerHTML = '<p style="color:var(--muted); font-size:13px;">Инвентарь пуст</p>';
+            return;
+        }
+
+        list.innerHTML = inv.map((item, idx) => `
+            <div class="item-card ${item.isNft ? 'nft' : ''}">
+                ${item.isNft ? '<span class="nft-tag">NFT</span>' : ''}
+                <div class="item-icon">${item.icon}</div>
+                <div class="item-name">${item.name}</div>
+                <div class="item-price">Продать: ${item.price} ⭐️</div>
+                <button class="secondary" onclick="sellGift(${idx})">Продать</button>
+            </div>
+        `).join('');
+    }
+
+    async function sellGift(idx) {
+        const inv = [...(currentUser.inventory || [])];
+        const item = inv[idx];
+        if (!item) return;
+        inv.splice(idx, 1);
+        await saveUser({ stars: currentUser.stars + item.price, inventory: inv });
+        showToast(`Продано за ${item.price} ⭐️`);
+    }
+
+    function renderPass() {
+        const xp = currentUser.pass_xp || 0;
+        const isPrem = currentUser.pass_premium;
+        const claimed = currentUser.claimed_rewards || [];
+        const prog = currentUser.tasks_progress || { games: 0, cases: 0, win_3x: 0 };
+
+        document.getElementById('pass-xp-text').innerText = xp;
+        document.getElementById('pass-progress').style.width = Math.min((xp / 500) * 100, 100) + '%';
+        
+        const premBtn = document.getElementById('buy-premium-btn');
+        if (isPrem) {
+            premBtn.innerText = '✅ Премиум Пасс активен';
+            premBtn.disabled = true;
+        }
+
+        document.getElementById('tasks-list').innerHTML = `
+            <div>🚀 Сыграно в Ракетку: <b>${prog.games}</b> (+25 XP за игру)</div>
+            <div>📦 Открыто кейсов: <b>${prog.cases}</b> (+40 XP за кейс)</div>
+            <div>🔥 Поймано 3.00x+: <b>${prog.win_3x}</b> (+50 XP бонус)</div>
+        `;
+
+        document.getElementById('pass-tiers-list').innerHTML = PASS_TIERS.map(t => {
+            const unlocked = xp >= t.xp;
+            const freeKey = `free_${t.level}`;
+            const premKey = `prem_${t.level}`;
+
+            return `
+                <div class="pass-tier ${unlocked ? 'unlocked' : ''}">
+                    <div>
+                        <div style="font-weight:700; font-size:14px;">Уровень ${t.level} (${t.xp} XP)</div>
+                        <div style="font-size:12px; color:var(--muted);">Бесплатно: ${t.free.label}</div>
+                        <div style="font-size:12px; color:var(--gold);">Премиум: ${t.prem.label}</div>
+                    </div>
+                    <div style="display:flex; flex-direction:column; gap:6px; width:110px;">
+                        <button ${(!unlocked || claimed.includes(freeKey)) ? 'disabled' : ''} onclick="claimPassReward(${t.level}, 'free')">
+                            ${claimed.includes(freeKey) ? 'Забрано' : 'Забрать'}
+                        </button>
+                        <button class="gold" ${(!unlocked || !isPrem || claimed.includes(premKey)) ? 'disabled' : ''} onclick="claimPassReward(${t.level}, 'prem')">
+                            ${claimed.includes(premKey) ? 'Забрано' : 'Премиум'}
+                        </button>
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    async function buyPremiumPass() {
+        if (currentUser.stars < 250) return showToast('Нужно 250 ⭐️!');
+        await saveUser({ stars: currentUser.stars - 250, pass_premium: true });
+        showToast('Премиум Ивент-Пасс активирован!');
+    }
+
+    async function claimPassReward(level, type) {
+        const tier = PASS_TIERS.find(t => t.level === level);
+        const key = `${type}_${level}`;
+        const claimed = [...(currentUser.claimed_rewards || [])];
+        if (claimed.includes(key)) return;
+
+        const reward = tier[type];
+        claimed.push(key);
+
+        let newStars = currentUser.stars;
+        const newInv = [...(currentUser.inventory || [])];
+
+        if (reward.type === 'stars') newStars += reward.val;
+        if (reward.type === 'gift') newInv.push({ ...reward.item, uid: Date.now() });
+
+        await saveUser({ stars: newStars, inventory: newInv, claimed_rewards: claimed });
+        showToast(`Награда получена: ${reward.label}!`);
+    }
+
+    async function transferStars() {
+        const toLogin = document.getElementById('transfer-to').value.trim().toLowerCase();
+        const amount = parseInt(document.getElementById('transfer-amount').value);
+
+        if (!toLogin || toLogin === currentUser.login) return showToast('Укажите корректный логин получателя');
+        if (!amount || amount <= 0 || amount > currentUser.stars) return showToast('Недостаточно звёзд');
+
+        const { data: target } = await db.from('users').select('*').eq('login', toLogin).single();
+        if (!target) return showToast('Игрок с таким логином не найден');
+
+        await db.from('users').update({ stars: target.stars + amount }).eq('id', target.id);
+        await saveUser({ stars: currentUser.stars - amount });
+
+        document.getElementById('transfer-amount').value = '';
+        showToast(`Переведено ${amount} ⭐️ игроку ${toLogin}`);
+    }
+
+    async function createTrade() {
+        const toLogin = document.getElementById('trade-to').value.trim().toLowerCase();
+        const giftIdx = document.getElementById('trade-my-gift').value;
+        const offerStars = parseInt(document.getElementById('trade-my-stars').value) || 0;
+        const reqStars = parseInt(document.getElementById('trade-req-stars').value) || 0;
+
+        if (!toLogin || toLogin === currentUser.login) return showToast('Укажите логин другого игрока');
+        if (offerStars < 0 || offerStars > currentUser.stars) return showToast('Не хватает звёзд для доплаты');
+        if (giftIdx === '' && offerStars === 0) return showToast('Выберите подарок или укажите звёзды');
+
+        const { data: target } = await db.from('users').select('login').eq('login', toLogin).single();
+        if (!target) return showToast('Получатель не найден');
+
+        const offerGifts = [];
+        if (giftIdx !== '') {
+            offerGifts.push(currentUser.inventory[parseInt(giftIdx)]);
+        }
+
+        const { error } = await db.from('trades').insert([{
+            sender_login: currentUser.login,
+            receiver_login: toLogin,
+            offer_gifts: offerGifts,
+            offer_stars: offerStars,
+            request_stars: reqStars,
+            status: 'pending'
+        }]);
+
+        if (error) return showToast('Ошибка создания обмена');
+        showToast(`Предложение обмена отправлено игроку ${toLogin}!`);
+    }
+
+    async function loadIncomingTrades() {
+        const { data: trades } = await db.from('trades')
+            .select('*')
+            .eq('receiver_login', currentUser.login)
+            .eq('status', 'pending');
+
+        const box = document.getElementById('incoming-trades');
+        if (!trades || trades.length === 0) {
+            box.innerHTML = '<p style="color:var(--muted); font-size:13px;">Нет входящих обменов</p>';
+            return;
+        }
+
+        box.innerHTML = trades.map(tr => {
+            const giftText = tr.offer_gifts?.length ? `${tr.offer_gifts[0].icon} ${tr.offer_gifts[0].name}` : 'Без подарка';
+            return `
+                <div style="background:#0f131a; padding:12px; border-radius:10px; margin-bottom:10px; border:1px solid #262f40;">
+                    <div style="font-size:13px; margin-bottom:6px;">От: <b>${tr.sender_login}</b></div>
+                    <div style="font-size:13px; color:var(--green);">Предлагает: ${giftText} + ${tr.offer_stars} ⭐️</div>
+                    <div style="font-size:13px; color:var(--gold); margin-bottom:10px;">Просит взамен: ${tr.request_stars} ⭐️</div>
+                    <div style="display:flex; gap:8px;">
+                        <button class="green" onclick="respondTrade(${tr.id}, true)">Принять</button>
+                        <button class="red" onclick="respondTrade(${tr.id}, false)">Отклонить</button>
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    async function respondTrade(tradeId, accept) {
+        const { data: tr } = await db.from('trades').select('*').eq('id', tradeId).single();
+        if (!tr || tr.status !== 'pending') return loadIncomingTrades();
+
+        if (!accept) {
+            await db.from('trades').update({ status: 'declined' }).eq('id', tradeId);
+            showToast('Обмен отклонён');
+            return loadIncomingTrades();
+        }
+
+        if (currentUser.stars < tr.request_stars) return showToast('У вас не хватает звёзд для обмена!');
+
+        const { data: sender } = await db.from('users').select('*').eq('login', tr.sender_login).single();
+        if (!sender || sender.stars < tr.offer_stars) return showToast('У отправителя уже нет этих звёзд');
+
+        const senderInv = [...(sender.inventory || [])];
+        const receiverInv = [...(currentUser.inventory || [])];
+
+        if (tr.offer_gifts && tr.offer_gifts.length > 0) {
+            const gift = tr.offer_gifts[0];
+            const idx = senderInv.findIndex(i => i.uid === gift.uid);
+            if (idx === -1) return showToast('Подарок уже отсутствует у отправителя');
+            senderInv.splice(idx, 1);
+            receiverInv.push(gift);
+        }
+
+        await db.from('users').update({
+            stars: sender.stars - tr.offer_stars + tr.request_stars,
+            inventory: senderInv
+        }).eq('id', sender.id);
+
+        await saveUser({
+            stars: currentUser.stars + tr.offer_stars - tr.request_stars,
+            inventory: receiverInv
+        });
+
+        await db.from('trades').update({ status: 'accepted' }).eq('id', tradeId);
+        showToast('Обмен успешно завершён!');
+        loadIncomingTrades();
+    }
+
+    autoLogin();
+</script>
+</body>
+</html>

@@ -1,0 +1,1105 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>РАКЕТКА • NEON WINTER</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg: #070812;
+      --card: rgba(16, 20, 42, 0.85);
+      --neon-cyan: #00f3ff;
+      --neon-pink: #ff007f;
+      --neon-purple: #b537f2;
+      --neon-gold: #ffd700;
+      --neon-green: #00ff88;
+      --text: #ffffff;
+      --muted: #8b9bb4;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      background: radial-gradient(circle at top, #131836 0%, var(--bg) 70%);
+      color: var(--text);
+      min-height: 100vh;
+      overflow-x: hidden;
+      padding-bottom: 85px;
+    }
+
+    #snow-canvas {
+      position: fixed;
+      top: 0; left: 0; width: 100%; height: 100%;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .app-container {
+      position: relative;
+      z-index: 1;
+      max-width: 480px;
+      margin: 0 auto;
+      padding: 14px;
+    }
+
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: var(--card);
+      border: 1px solid rgba(0, 243, 255, 0.3);
+      box-shadow: 0 0 15px rgba(0, 243, 255, 0.15);
+      border-radius: 16px;
+      padding: 10px 14px;
+      margin-bottom: 14px;
+      backdrop-filter: blur(10px);
+    }
+
+    .logo {
+      font-weight: 900;
+      font-size: 18px;
+      letter-spacing: 1px;
+      background: linear-gradient(90deg, var(--neon-cyan), var(--neon-pink));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      text-shadow: 0 0 12px rgba(0, 243, 255, 0.4);
+    }
+
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .balance-badge {
+      background: rgba(255, 215, 0, 0.12);
+      border: 1px solid var(--neon-gold);
+      box-shadow: 0 0 10px rgba(255, 215, 0, 0.25);
+      color: var(--neon-gold);
+      padding: 6px 12px;
+      border-radius: 12px;
+      font-weight: 800;
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .admin-btn {
+      display: none;
+      background: linear-gradient(135deg, #ff007f, #7928ca);
+      border: 1px solid #ff79c6;
+      color: #fff;
+      font-weight: 800;
+      font-size: 12px;
+      padding: 6px 10px;
+      border-radius: 10px;
+      cursor: pointer;
+      box-shadow: 0 0 12px rgba(255, 0, 127, 0.6);
+      animation: pulseGlow 2s infinite;
+    }
+
+    @keyframes pulseGlow {
+      0%, 100% { box-shadow: 0 0 10px rgba(255, 0, 127, 0.6); }
+      50% { box-shadow: 0 0 20px rgba(255, 0, 127, 1); }
+    }
+
+    .tab-content { display: none; animation: fadeIn 0.25s ease; }
+    .tab-content.active { display: block; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+
+    .neon-card {
+      background: var(--card);
+      border: 1px solid rgba(181, 55, 242, 0.35);
+      box-shadow: 0 0 20px rgba(181, 55, 242, 0.15);
+      border-radius: 18px;
+      padding: 16px;
+      margin-bottom: 14px;
+      backdrop-filter: blur(10px);
+    }
+
+    .rocket-arena {
+      position: relative;
+      height: 240px;
+      background: radial-gradient(circle at bottom, rgba(0, 243, 255, 0.15), rgba(7, 8, 18, 0.95));
+      border: 1px solid rgba(0, 243, 255, 0.4);
+      border-radius: 18px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 14px;
+      box-shadow: inset 0 0 30px rgba(0, 243, 255, 0.12);
+    }
+
+    .multiplier-display {
+      font-size: 48px;
+      font-weight: 900;
+      color: var(--neon-cyan);
+      text-shadow: 0 0 20px rgba(0, 243, 255, 0.8);
+      z-index: 2;
+      transition: color 0.2s;
+    }
+
+    .multiplier-display.crashed {
+      color: var(--neon-pink);
+      text-shadow: 0 0 25px rgba(255, 0, 127, 0.9);
+    }
+
+    .rocket-status {
+      font-size: 13px;
+      color: var(--muted);
+      margin-top: 4px;
+      z-index: 2;
+      font-weight: 600;
+    }
+
+    .rocket-svg-wrap {
+      position: absolute;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      transition: transform 0.15s ease-out;
+      z-index: 1;
+      filter: drop-shadow(0 0 15px rgba(0, 243, 255, 0.7));
+    }
+
+    .rocket-flying {
+      animation: rocketShake 0.15s infinite alternate;
+    }
+
+    @keyframes rocketShake {
+      from { transform: translate(-50%, -45px) rotate(-2deg); }
+      to { transform: translate(-50%, -52px) rotate(2deg); }
+    }
+
+    .input-group {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    input {
+      width: 100%;
+      background: rgba(8, 10, 24, 0.9);
+      border: 1px solid rgba(0, 243, 255, 0.35);
+      border-radius: 12px;
+      padding: 12px 14px;
+      color: #fff;
+      font-size: 15px;
+      outline: none;
+    }
+
+    input:focus {
+      border-color: var(--neon-cyan);
+      box-shadow: 0 0 12px rgba(0, 243, 255, 0.35);
+    }
+
+    .quick-bets {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+
+    .chip-btn {
+      background: rgba(0, 243, 255, 0.1);
+      border: 1px solid rgba(0, 243, 255, 0.3);
+      color: var(--neon-cyan);
+      padding: 8px;
+      border-radius: 10px;
+      font-weight: 700;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    .btn-neon {
+      width: 100%;
+      padding: 14px;
+      border: none;
+      border-radius: 14px;
+      font-size: 16px;
+      font-weight: 900;
+      letter-spacing: 0.5px;
+      cursor: pointer;
+      color: #05060f;
+      background: linear-gradient(90deg, var(--neon-cyan), #00b8ff);
+      box-shadow: 0 0 18px rgba(0, 243, 255, 0.5);
+      transition: transform 0.1s;
+    }
+
+    .btn-neon:active { transform: scale(0.98); }
+
+    .btn-cashout {
+      background: linear-gradient(90deg, var(--neon-green), #00cc6a);
+      box-shadow: 0 0 20px rgba(0, 255, 136, 0.6);
+    }
+
+    .btn-pink {
+      background: linear-gradient(90deg, var(--neon-pink), var(--neon-purple));
+      color: #fff;
+      box-shadow: 0 0 18px rgba(255, 0, 127, 0.45);
+    }
+
+    .cases-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 12px;
+    }
+
+    .case-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(14, 18, 38, 0.9);
+      border: 1px solid rgba(0, 243, 255, 0.3);
+      border-radius: 16px;
+      padding: 14px;
+      box-shadow: 0 0 15px rgba(0, 243, 255, 0.1);
+    }
+
+    .case-info { display: flex; align-items: center; gap: 12px; }
+    .case-icon {
+      width: 56px; height: 56px;
+      border-radius: 14px;
+      background: radial-gradient(circle, rgba(181,55,242,0.35), rgba(0,243,255,0.1));
+      border: 1px solid var(--neon-purple);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 28px;
+      box-shadow: 0 0 14px rgba(181, 55, 242, 0.4);
+      flex-shrink: 0;
+    }
+
+    .case-title { font-weight: 800; font-size: 16px; color: #fff; }
+    .case-desc { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+    .case-open-btn {
+      background: linear-gradient(135deg, var(--neon-gold), #ff9900);
+      color: #000;
+      border: none;
+      padding: 10px 14px;
+      border-radius: 12px;
+      font-weight: 900;
+      font-size: 13px;
+      cursor: pointer;
+      box-shadow: 0 0 12px rgba(255, 215, 0, 0.4);
+      white-space: nowrap;
+      margin-left: 8px;
+    }
+
+    .pass-banner {
+      background: linear-gradient(135deg, rgba(0, 243, 255, 0.2), rgba(255, 0, 127, 0.2));
+      border: 1px solid var(--neon-cyan);
+      border-radius: 16px;
+      padding: 14px;
+      margin-bottom: 14px;
+    }
+
+    .xp-bar-bg {
+      width: 100%;
+      height: 10px;
+      background: rgba(255,255,255,0.1);
+      border-radius: 10px;
+      overflow: hidden;
+      margin-top: 8px;
+    }
+
+    .xp-bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--neon-cyan), var(--neon-pink));
+      width: 0%;
+      transition: width 0.3s;
+    }
+
+    .pass-level-card {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: rgba(16, 20, 42, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 14px;
+      padding: 12px 14px;
+      margin-bottom: 8px;
+    }
+
+    .pass-level-card.unlocked {
+      border-color: var(--neon-green);
+      box-shadow: 0 0 12px rgba(0, 255, 136, 0.15);
+    }
+
+    .bottom-nav {
+      position: fixed;
+      bottom: 0; left: 0; right: 0;
+      background: rgba(10, 12, 26, 0.95);
+      border-top: 1px solid rgba(0, 243, 255, 0.25);
+      display: flex;
+      justify-content: space-around;
+      padding: 10px 6px 14px;
+      z-index: 50;
+      backdrop-filter: blur(12px);
+    }
+
+    .nav-btn {
+      background: none;
+      border: none;
+      color: var(--muted);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .nav-btn.active {
+      color: var(--neon-cyan);
+      text-shadow: 0 0 10px rgba(0, 243, 255, 0.6);
+    }
+
+    .nav-icon { font-size: 20px; }
+
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(4, 5, 14, 0.88);
+      z-index: 100;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      backdrop-filter: blur(8px);
+    }
+
+    .modal-overlay.open { display: flex; }
+
+    .modal-box {
+      width: 100%;
+      max-width: 400px;
+      background: #10142c;
+      border: 1px solid var(--neon-pink);
+      box-shadow: 0 0 30px rgba(255, 0, 127, 0.35);
+      border-radius: 20px;
+      padding: 20px;
+      max-height: 88vh;
+      overflow-y: auto;
+    }
+
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+
+    .close-modal {
+      background: none;
+      border: none;
+      color: #fff;
+      font-size: 22px;
+      cursor: pointer;
+    }
+
+    .toast {
+      position: fixed;
+      top: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(16, 20, 42, 0.98);
+      border: 1px solid var(--neon-cyan);
+      box-shadow: 0 0 20px rgba(0, 243, 255, 0.5);
+      color: #fff;
+      padding: 10px 18px;
+      border-radius: 12px;
+      font-weight: 700;
+      font-size: 13px;
+      z-index: 200;
+      display: none;
+      text-align: center;
+    }
+
+    .gifts-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .gift-card {
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(0,243,255,0.25);
+      border-radius: 12px;
+      padding: 10px;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="snow-canvas"></canvas>
+  <div id="toast" class="toast"></div>
+
+  <!-- Модалка входа/регистрации -->
+  <div id="auth-modal" class="modal-overlay open">
+    <div class="modal-box" style="border-color: var(--neon-cyan); box-shadow: 0 0 30px rgba(0,243,255,0.3);">
+      <h2 style="text-align:center; margin-bottom:6px; color:var(--neon-cyan);">🚀 ВХОД В РАКЕТКУ</h2>
+      <p style="text-align:center; font-size:13px; color:var(--muted); margin-bottom:16px;">Введи логин и пароль для сохранения прогресса</p>
+      <div style="display:flex; flex-direction:column; gap:10px;">
+        <input type="text" id="auth-login" placeholder="Твой логин (латиницей)" />
+        <input type="password" id="auth-pass" placeholder="Пароль" />
+        <button class="btn-neon" onclick="handleAuth()">ВОЙТИ / СОЗДАТЬ АККАУНТ</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Модалка Админ-панели -->
+  <div id="admin-modal" class="modal-overlay">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3 style="color:var(--neon-pink);">👑 АДМИН-ПАНЕЛЬ</h3>
+        <button class="close-modal" onclick="closeAdmin()">✕</button>
+      </div>
+
+      <div id="admin-lock-screen">
+        <p style="font-size:13px; color:var(--muted); margin-bottom:10px;">Подтверди пароль администратора:</p>
+        <input type="password" id="admin-password-input" placeholder="Секретный пароль" style="margin-bottom:10px;" />
+        <button class="btn-neon btn-pink" onclick="unlockAdmin()">РАЗБЛОКИРОВАТЬ</button>
+      </div>
+
+      <div id="admin-controls" style="display:none;">
+        <div style="margin-bottom:16px; padding-bottom:14px; border-bottom:1px solid rgba(255,255,255,0.1);">
+          <h4 style="color:var(--neon-cyan); margin-bottom:8px;">⭐️ Управление звёздами игрока</h4>
+          <input type="text" id="adm-target-login" placeholder="Логин игрока" style="margin-bottom:8px;" />
+          <input type="number" id="adm-stars-amount" placeholder="Количество звёзд" style="margin-bottom:8px;" />
+          <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px;">
+            <button class="btn-neon btn-cashout" style="padding:10px; font-size:13px;" onclick="adminModifyStars(1)">+ ВЫДАТЬ</button>
+            <button class="btn-neon btn-pink" style="padding:10px; font-size:13px;" onclick="adminModifyStars(-1)">- СНЯТЬ</button>
+          </div>
+        </div>
+
+        <div>
+          <h4 style="color:var(--neon-gold); margin-bottom:8px;">🎟 Создать промокод для всех</h4>
+          <input type="text" id="adm-promo-code" placeholder="Код (например: NEON2026)" style="margin-bottom:8px;" />
+          <input type="number" id="adm-promo-reward" placeholder="Награда в звёздах" style="margin-bottom:8px;" />
+          <input type="number" id="adm-promo-uses" placeholder="Кол-во активаций (например: 50)" style="margin-bottom:8px;" />
+          <button class="btn-neon" style="padding:10px; font-size:13px;" onclick="adminCreatePromo()">СОЗДАТЬ ПРОМОКОД</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="app-container">
+    <!-- Шапка -->
+    <div class="header">
+      <div>
+        <div class="logo">RAKETKA NEON</div>
+        <div id="user-display-name" style="font-size:11px; color:var(--muted);">Гость</div>
+      </div>
+      <div class="header-right">
+        <button id="header-admin-btn" class="admin-btn" onclick="openAdmin()">👑 АДМИН</button>
+        <div class="balance-badge">
+          <span id="user-balance">0</span> ⭐️
+        </div>
+      </div>
+    </div>
+
+    <!-- ВКЛАДКА 1: РАКЕТКА -->
+    <div id="tab-rocket" class="tab-content active">
+      <div class="rocket-arena">
+        <div id="multiplier" class="multiplier-display">1.00x</div>
+        <div id="rocket-status" class="rocket-status">Сделай ставку для запуска</div>
+
+        <div id="rocket-wrap" class="rocket-svg-wrap">
+          <svg width="64" height="64" viewBox="0 0 64 64" fill="none">
+            <path d="M32 6C24 16 20 28 20 40H44C44 28 40 16 32 6Z" fill="#0B1026" stroke="#00F3FF" stroke-width="2.5"/>
+            <circle cx="32" cy="27" r="5.5" fill="#131D45" stroke="#FF007F" stroke-width="2.5"/>
+            <path d="M20 34L11 45L20 43V34Z" fill="#FF007F"/>
+            <path d="M44 34L53 45L44 43V34Z" fill="#FF007F"/>
+            <path d="M26 42L32 58L38 42H26Z" fill="#FFD700"/>
+          </svg>
+        </div>
+      </div>
+
+      <div class="neon-card">
+        <div class="input-group">
+          <input type="number" id="bet-amount" value="10" min="1" placeholder="Ставка в звёздах" />
+        </div>
+        <div class="quick-bets">
+          <button class="chip-btn" onclick="setBet(10)">10 ⭐️</button>
+          <button class="chip-btn" onclick="setBet(50)">50 ⭐️</button>
+          <button class="chip-btn" onclick="setBet(100)">100 ⭐️</button>
+          <button class="chip-btn" onclick="doubleBet()">x2</button>
+        </div>
+        <button id="action-btn" class="btn-neon" onclick="toggleRocket()">ЗАПУСТИТЬ РАКЕТУ 🚀</button>
+      </div>
+    </div>
+
+    <!-- ВКЛАДКА 2: КЕЙСЫ -->
+    <div id="tab-cases" class="tab-content">
+      <h3 style="margin-bottom:12px; color:var(--neon-cyan);">🎁 НЕОНОВЫЕ КЕЙСЫ</h3>
+      <div class="cases-grid">
+        <div class="case-item">
+          <div class="case-info">
+            <div class="case-icon">🧊</div>
+            <div>
+              <div class="case-title">Кейс «Неон Старт»</div>
+              <div class="case-desc">Звёзды (25–90 ⭐️) или Снежный шар</div>
+            </div>
+          </div>
+          <button class="case-open-btn" onclick="openCase('start', 50)">50 ⭐️</button>
+        </div>
+
+        <div class="case-item" style="border-color: var(--neon-pink);">
+          <div class="case-info">
+            <div class="case-icon">🎄</div>
+            <div>
+              <div class="case-title">Новогодний Премиум</div>
+              <div class="case-desc">Звёзды до 300 ⭐️ или NFT Pepe 🐸</div>
+            </div>
+          </div>
+          <button class="case-open-btn" onclick="openCase('winter', 150)">150 ⭐️</button>
+        </div>
+
+        <div class="case-item" style="border-color: var(--neon-gold);">
+          <div class="case-info">
+            <div class="case-icon">👑</div>
+            <div>
+              <div class="case-title">Космический Джекпот</div>
+              <div class="case-desc">Шанс на 1000 ⭐️ или Золотую Ракету</div>
+            </div>
+          </div>
+          <button class="case-open-btn" onclick="openCase('jackpot', 500)">500 ⭐️</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ВКЛАДКА 3: ИВЕНТ ПАСС -->
+    <div id="tab-pass" class="tab-content">
+      <div class="pass-banner">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <h3 style="color:var(--neon-cyan);">❄️ WINTER NEON PASS</h3>
+          <span id="pass-level-badge" style="background:var(--neon-pink); padding:3px 9px; border-radius:8px; font-size:12px; font-weight:800;">Уровень 1</span>
+        </div>
+        <p style="font-size:12px; color:#d0d8e8; margin-top:4px;">Делай ставки в Ракете, копи XP и забирай награды!</p>
+        <div class="xp-bar-bg">
+          <div id="xp-bar-fill" class="xp-bar-fill"></div>
+        </div>
+        <div id="xp-text" style="font-size:11px; color:var(--neon-cyan); margin-top:5px; text-align:right; font-weight:700;">0 / 800 XP</div>
+      </div>
+
+      <div id="pass-levels-list"></div>
+    </div>
+
+    <!-- ВКЛАДКА 4: ПРОФИЛЬ И ПРОМОКОДЫ -->
+    <div id="tab-profile" class="tab-content">
+      <div class="neon-card">
+        <h4 style="color:var(--neon-gold); margin-bottom:8px;">🎟 Активация промокода</h4>
+        <div class="input-group">
+          <input type="text" id="promo-input" placeholder="Введи промокод" />
+        </div>
+        <button class="btn-neon btn-pink" onclick="activatePromo()">АКТИВИРОВАТЬ</button>
+      </div>
+
+      <div class="neon-card">
+        <h4 style="color:var(--neon-cyan); margin-bottom:6px;">🎒 Мои подарки и NFT</h4>
+        <p style="font-size:12px; color:var(--muted);">Выбитые предметы из кейсов и ивент-пасса:</p>
+        <div id="user-gifts-list" class="gifts-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Нижняя навигация -->
+  <nav class="bottom-nav">
+    <button class="nav-btn active" onclick="switchTab('rocket', this)">
+      <span class="nav-icon">🚀</span>
+      <span>Ракета</span>
+    </button>
+    <button class="nav-btn" onclick="switchTab('cases', this)">
+      <span class="nav-icon">🎁</span>
+      <span>Кейсы</span>
+    </button>
+    <button class="nav-btn" onclick="switchTab('pass', this)">
+      <span class="nav-icon">❄️</span>
+      <span>Ивент Пасс</span>
+    </button>
+    <button class="nav-btn" onclick="switchTab('profile', this)">
+      <span class="nav-icon">👤</span>
+      <span>Профиль</span>
+    </button>
+  </nav>
+
+  <script>
+    const SUPABASE_URL = 'https://omqfkyttmmjusrivebsa.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_Y2kiyVAYMqIbqSJ4mQpC1w_tGpH6qGL';
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    const ALLOWED_ADMIN_LOGINS = ['moloko28', 'rocketvibe', 'nikitaklisenok'];
+    const ADMIN_SECRET_PASS = 'Klisenok 2014';
+
+    const tg = window.Telegram?.WebApp;
+    if (tg) tg.expand();
+
+    let currentUser = null;
+    let gameActive = false;
+    let currentMultiplier = 1.00;
+    let crashPoint = 1.00;
+    let currentBet = 0;
+    let gameInterval = null;
+
+    const PASS_REWARDS = [
+      { lvl: 1, xp: 50, title: 'Бонус Новичка', rewardText: '+30 ⭐️', type: 'stars', amount: 30 },
+      { lvl: 2, xp: 150, title: 'Неоновая Снежинка', rewardText: 'Подарок ❄️', type: 'gift', item: '❄️ Неоновая Снежинка' },
+      { lvl: 3, xp: 300, title: 'Звёздный Запас', rewardText: '+100 ⭐️', type: 'stars', amount: 100 },
+      { lvl: 4, xp: 500, title: 'Праздничный Кот', rewardText: 'NFT Кот 🐱', type: 'gift', item: '🐱 Кибер-Кот 2026' },
+      { lvl: 5, xp: 800, title: 'Новогодний Джекпот', rewardText: '+350 ⭐️', type: 'stars', amount: 350 }
+    ];
+
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    function playTone(freq, type, duration) {
+      try {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+      } catch (e) {}
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.style.display = 'block';
+      setTimeout(() => { t.style.display = 'none'; }, 2800);
+    }
+
+    function checkAdminAccess() {
+      const tgUser = tg?.initDataUnsafe?.user?.username?.toLowerCase() || '';
+      const userLogin = (currentUser?.login || '').toLowerCase();
+      if (ALLOWED_ADMIN_LOGINS.includes(tgUser) || ALLOWED_ADMIN_LOGINS.includes(userLogin)) {
+        document.getElementById('header-admin-btn').style.display = 'block';
+      }
+    }
+
+    async function handleAuth() {
+      const login = document.getElementById('auth-login').value.trim();
+      const pass = document.getElementById('auth-pass').value.trim();
+      if (!login || !pass) return showToast('Введи логин и пароль!');
+
+      const tgId = tg?.initDataUnsafe?.user?.id ? String(tg.initDataUnsafe.user.id) : null;
+
+      const { data: existing } = await sb
+        .from('users')
+        .select('*')
+        .ilike('login', login)
+        .maybeSingle();
+
+      if (existing) {
+        if (existing.password !== pass) {
+          return showToast('❌ Неверный пароль от этого логина!');
+        }
+        currentUser = existing;
+      } else {
+        const newUser = {
+          login: login,
+          password: pass,
+          telegram_id: tgId,
+          stars: 100,
+          xp: 0,
+          gifts: [],
+          claimed_pass: [],
+          used_promos: []
+        };
+        const { data: created, error: createErr } = await sb
+          .from('users')
+          .insert([newUser])
+          .select()
+          .single();
+
+        currentUser = createErr ? newUser : created;
+      }
+
+      document.getElementById('auth-modal').classList.remove('open');
+      document.getElementById('user-display-name').textContent = '@' + currentUser.login;
+      checkAdminAccess();
+      updateUI();
+      showToast(`Добро пожаловать, ${currentUser.login}!`);
+    }
+
+    async function syncUser() {
+      if (!currentUser) return;
+      await sb.from('users').update({
+        stars: currentUser.stars,
+        xp: currentUser.xp || 0,
+        gifts: currentUser.gifts || [],
+        claimed_pass: currentUser.claimed_pass || [],
+        used_promos: currentUser.used_promos || []
+      }).eq('login', currentUser.login);
+    }
+
+    function updateUI() {
+      if (!currentUser) return;
+      document.getElementById('user-balance').textContent = Math.floor(currentUser.stars);
+      renderPass();
+      renderGifts();
+    }
+
+    function setBet(val) {
+      if (!gameActive) document.getElementById('bet-amount').value = val;
+    }
+
+    function doubleBet() {
+      if (!gameActive) {
+        const inp = document.getElementById('bet-amount');
+        inp.value = (parseInt(inp.value) || 10) * 2;
+      }
+    }
+
+    function toggleRocket() {
+      if (gameActive) cashOut();
+      else startRocket();
+    }
+
+    function startRocket() {
+      const bet = parseInt(document.getElementById('bet-amount').value);
+      if (!bet || bet <= 0) return showToast('Укажи корректную ставку!');
+      if (bet > currentUser.stars) return showToast('Недостаточно звёзд ⭐️');
+
+      currentUser.stars -= bet;
+      currentUser.xp = (currentUser.xp || 0) + Math.max(5, Math.floor(bet / 2));
+      currentBet = bet;
+      gameActive = true;
+      currentMultiplier = 1.00;
+
+      const r = Math.random();
+      if (r < 0.12) crashPoint = 1.00;
+      else crashPoint = +(1 + Math.pow(Math.random(), 2.2) * 8).toFixed(2);
+
+      const multEl = document.getElementById('multiplier');
+      multEl.classList.remove('crashed');
+      multEl.textContent = '1.00x';
+      document.getElementById('rocket-status').textContent = 'Ракета набирает высоту...';
+      document.getElementById('rocket-wrap').classList.add('rocket-flying');
+
+      const btn = document.getElementById('action-btn');
+      btn.textContent = `ЗАБРАТЬ ${bet} ⭐️`;
+      btn.classList.add('btn-cashout');
+
+      updateUI();
+      playTone(260, 'sawtooth', 0.3);
+
+      gameInterval = setInterval(() => {
+        currentMultiplier = +(currentMultiplier + 0.02 + currentMultiplier * 0.012).toFixed(2);
+        multEl.textContent = currentMultiplier.toFixed(2) + 'x';
+        btn.textContent = `ЗАБРАТЬ ${Math.floor(currentBet * currentMultiplier)} ⭐️`;
+
+        if (currentMultiplier >= crashPoint) {
+          crashRocket();
+        }
+      }, 90);
+    }
+
+    function cashOut() {
+      if (!gameActive) return;
+      clearInterval(gameInterval);
+      gameActive = false;
+
+      const win = Math.floor(currentBet * currentMultiplier);
+      currentUser.stars += win;
+
+      document.getElementById('rocket-wrap').classList.remove('rocket-flying');
+      document.getElementById('rocket-status').textContent = `Успешно! Выигрыш: +${win} ⭐️`;
+
+      const btn = document.getElementById('action-btn');
+      btn.textContent = 'ЗАПУСТИТЬ РАКЕТУ 🚀';
+      btn.classList.remove('btn-cashout');
+
+      playTone(620, 'sine', 0.25);
+      showToast(`🎉 Ты забрал ${win} ⭐️ (x${currentMultiplier.toFixed(2)})`);
+      updateUI();
+      syncUser();
+    }
+
+    function crashRocket() {
+      clearInterval(gameInterval);
+      gameActive = false;
+
+      const multEl = document.getElementById('multiplier');
+      multEl.classList.add('crashed');
+      multEl.textContent = crashPoint.toFixed(2) + 'x';
+
+      document.getElementById('rocket-wrap').classList.remove('rocket-flying');
+      document.getElementById('rocket-status').textContent = '💥 Ракета улетела!';
+
+      const btn = document.getElementById('action-btn');
+      btn.textContent = 'ЗАПУСТИТЬ РАКЕТУ 🚀';
+      btn.classList.remove('btn-cashout');
+
+      playTone(110, 'square', 0.4);
+      updateUI();
+      syncUser();
+    }
+
+    function openCase(type, cost) {
+      if (currentUser.stars < cost) return showToast('Не хватает звёзд для кейса!');
+      currentUser.stars -= cost;
+      currentUser.xp = (currentUser.xp || 0) + Math.floor(cost / 3);
+      currentUser.gifts = currentUser.gifts || [];
+
+      const roll = Math.random();
+      let rewardMsg = '';
+
+      if (type === 'start') {
+        if (roll < 0.6) {
+          const win = Math.floor(25 + Math.random() * 65);
+          currentUser.stars += win;
+          rewardMsg = `Ты выиграл ${win} ⭐️ из кейса «Неон Старт»!`;
+        } else {
+          currentUser.gifts.push('🔮 Неоновый Шар');
+          rewardMsg = 'Выпал подарок: 🔮 Неоновый Шар!';
+        }
+      } else if (type === 'winter') {
+        if (roll < 0.55) {
+          const win = Math.floor(90 + Math.random() * 210);
+          currentUser.stars += win;
+          rewardMsg = `Ты выиграл ${win} ⭐️ из Новогоднего кейса!`;
+        } else if (roll < 0.88) {
+          currentUser.gifts.push('🎄 Неоновая Ёлка');
+          rewardMsg = 'Выпал подарок: 🎄 Неоновая Ёлка!';
+        } else {
+          currentUser.gifts.push('🐸 NFT Neon Pepe');
+          rewardMsg = '🔥 РЕДКИЙ ДРОП: 🐸 NFT Neon Pepe!';
+        }
+      } else if (type === 'jackpot') {
+        if (roll < 0.65) {
+          const win = Math.floor(300 + Math.random() * 700);
+          currentUser.stars += win;
+          rewardMsg = `Джекпот! Выпало ${win} ⭐️!`;
+        } else {
+          currentUser.gifts.push('🚀 Золотая Ракета NFT');
+          rewardMsg = '👑 ЛЕГЕНДАРКА: 🚀 Золотая Ракета NFT!';
+        }
+      }
+
+      playTone(520, 'triangle', 0.3);
+      showToast(rewardMsg);
+      updateUI();
+      syncUser();
+    }
+
+    function renderPass() {
+      const xp = currentUser?.xp || 0;
+      const level = Math.min(5, Math.floor(xp / 150) + 1);
+      document.getElementById('pass-level-badge').textContent = `Уровень ${level}`;
+      const pct = Math.min(100, (xp / 800) * 100);
+      document.getElementById('xp-bar-fill').style.width = pct + '%';
+      document.getElementById('xp-text').textContent = `${xp} / 800 XP`;
+
+      const list = document.getElementById('pass-levels-list');
+      list.innerHTML = '';
+      const claimed = currentUser?.claimed_pass || [];
+
+      PASS_REWARDS.forEach(item => {
+        const unlocked = xp >= item.xp;
+        const isClaimed = claimed.includes(item.lvl);
+
+        const div = document.createElement('div');
+        div.className = 'pass-level-card' + (unlocked ? ' unlocked' : '');
+        div.innerHTML = `
+          <div>
+            <div style="font-weight:800; font-size:14px;">Ур. ${item.lvl} • ${item.title}</div>
+            <div style="font-size:12px; color:var(--neon-cyan);">Нужно: ${item.xp} XP • Награда: ${item.rewardText}</div>
+          </div>
+          <div>
+            ${isClaimed
+              ? '<span style="color:var(--neon-green); font-size:12px; font-weight:800;">ПОЛУЧЕНО ✓</span>'
+              : unlocked
+                ? `<button class="case-open-btn" style="padding:7px 12px; font-size:12px;" onclick="claimPass(${item.lvl})">ЗАБРАТЬ</button>`
+                : '<span style="color:var(--muted); font-size:12px;">🔒</span>'
+            }
+          </div>
+        `;
+        list.appendChild(div);
+      });
+    }
+
+    function claimPass(lvl) {
+      const reward = PASS_REWARDS.find(r => r.lvl === lvl);
+      if (!reward) return;
+      currentUser.claimed_pass = currentUser.claimed_pass || [];
+      if (currentUser.claimed_pass.includes(lvl)) return;
+
+      currentUser.claimed_pass.push(lvl);
+      if (reward.type === 'stars') {
+        currentUser.stars += reward.amount;
+      } else {
+        currentUser.gifts = currentUser.gifts || [];
+        currentUser.gifts.push(reward.item);
+      }
+
+      playTone(700, 'sine', 0.25);
+      showToast(`Награда получена: ${reward.rewardText}`);
+      updateUI();
+      syncUser();
+    }
+
+    function renderGifts() {
+      const box = document.getElementById('user-gifts-list');
+      const gifts = currentUser?.gifts || [];
+      if (gifts.length === 0) {
+        box.innerHTML = '<div style="grid-column:1/-1; color:var(--muted); font-size:13px; padding:10px 0;">Пока пусто — открой кейс или прокачай Ивент Пасс!</div>';
+        return;
+      }
+      box.innerHTML = gifts.map(g => {
+        const icon = g.split(' ')[0];
+        return `<div class="gift-card"><div style="font-size:22px; margin-bottom:4px;">${icon}</div><div style="font-size:12px; font-weight:700;">${g}</div></div>`;
+      }).join('');
+    }
+
+    async function activatePromo() {
+      const code = document.getElementById('promo-input').value.trim().toUpperCase();
+      if (!code) return showToast('Введи промокод!');
+
+      currentUser.used_promos = currentUser.used_promos || [];
+      if (currentUser.used_promos.includes(code)) {
+        return showToast('Ты уже активировал этот промокод!');
+      }
+
+      const { data: promo } = await sb
+        .from('promocodes')
+        .select('*')
+        .ilike('code', code)
+        .maybeSingle();
+
+      if (!promo || promo.uses_left <= 0) {
+        return showToast('❌ Промокод не найден или закончился!');
+      }
+
+      await sb.from('promocodes').update({ uses_left: promo.uses_left - 1 }).eq('code', promo.code);
+
+      currentUser.stars += Number(promo.reward);
+      currentUser.used_promos.push(code);
+      document.getElementById('promo-input').value = '';
+
+      playTone(650, 'sine', 0.3);
+      showToast(`🎉 Промокод активирован! +${promo.reward} ⭐️`);
+      updateUI();
+      syncUser();
+    }
+
+    function openAdmin() {
+      document.getElementById('admin-modal').classList.add('open');
+    }
+
+    function closeAdmin() {
+      document.getElementById('admin-modal').classList.remove('open');
+    }
+
+    function unlockAdmin() {
+      const val = document.getElementById('admin-password-input').value;
+      if (val === ADMIN_SECRET_PASS) {
+        document.getElementById('admin-lock-screen').style.display = 'none';
+        document.getElementById('admin-controls').style.display = 'block';
+        showToast('👑 Доступ разрешён!');
+      } else {
+        showToast('❌ Неверный пароль!');
+      }
+    }
+
+    async function adminModifyStars(direction) {
+      const targetLogin = document.getElementById('adm-target-login').value.trim();
+      const amount = parseInt(document.getElementById('adm-stars-amount').value);
+      if (!targetLogin || !amount || amount <= 0) return showToast('Укажи логин и сумму!');
+
+      const { data: targetUser } = await sb
+        .from('users')
+        .select('*')
+        .ilike('login', targetLogin)
+        .maybeSingle();
+
+      if (!targetUser) return showToast(`Игрок «${targetLogin}» не найден в базе!`);
+
+      const updatedStars = Math.max(0, Number(targetUser.stars) + direction * amount);
+      await sb.from('users').update({ stars: updatedStars }).eq('login', targetUser.login);
+
+      if (currentUser && currentUser.login.toLowerCase() === targetUser.login.toLowerCase()) {
+        currentUser.stars = updatedStars;
+        updateUI();
+      }
+
+      showToast(direction > 0
+        ? `✅ Выдано +${amount} ⭐️ игроку ${targetUser.login}`
+        : `✅ Снято -${amount} ⭐️ у игрока ${targetUser.login}`
+      );
+    }
+
+    async function adminCreatePromo() {
+      const code = document.getElementById('adm-promo-code').value.trim().toUpperCase();
+      const reward = parseInt(document.getElementById('adm-promo-reward').value);
+      const uses = parseInt(document.getElementById('adm-promo-uses').value);
+
+      if (!code || !reward || !uses) return showToast('Заполни все поля промокода!');
+
+      const { error } = await sb.from('promocodes').upsert([{
+        code: code,
+        reward: reward,
+        uses_left: uses
+      }]);
+
+      if (error) {
+        showToast('Ошибка Supabase: проверь таблицу promocodes');
+      } else {
+        showToast(`🎟 Промокод ${code} (+${reward} ⭐️, ${uses} акт.) создан!`);
+        document.getElementById('adm-promo-code').value = '';
+      }
+    }
+
+    function switchTab(tabId, btn) {
+      document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+      document.querySelectorAll('.nav-btn').forEach(el => el.classList.remove('active'));
+      document.getElementById('tab-' + tabId).classList.add('active');
+      btn.classList.add('active');
+    }
+
+    const canvas = document.getElementById('snow-canvas');
+    const ctx = canvas.getContext('2d');
+    let flakes = [];
+    function resizeSnow() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeSnow);
+    resizeSnow();
+
+    for (let i = 0; i < 45; i++) {
+      flakes.push({
+        x: Math.random() * canvas.width,
+        y: Math.random() * canvas.height,
+        r: Math.random() * 2.5 + 1,
+        s: Math.random() * 1 + 0.4
+      });
+    }
+
+    function drawSnow() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = 'rgba(0, 243, 255, 0.55)';
+      ctx.beginPath();
+      flakes.forEach(f => {
+        ctx.moveTo(f.x, f.y);
+        ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+        f.y += f.s;
+        if (f.y > canvas.height) { f.y = -5; f.x = Math.random() * canvas.width; }
+      });
+      ctx.fill();
+      requestAnimationFrame(drawSnow);
+    }
+    drawSnow();
+  </script>
+</body>
+</html>

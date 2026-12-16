@@ -1,0 +1,1055 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Ракетка Mini App</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --card: #151c2c;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --gold: #f59e0b;
+      --green: #10b981;
+      --red: #ef4444;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; overflow-x: hidden; padding-bottom: 80px; }
+    
+    /* Snowfall */
+    #snow-canvas { position: fixed; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
+    .app-container { position: relative; z-index: 2; max-width: 480px; margin: 0 auto; padding: 12px; }
+
+    /* Auth Screen */
+    .auth-box { background: var(--card); border-radius: 16px; padding: 24px; margin-top: 40px; border: 1px solid rgba(255,255,255,0.08); }
+    .auth-box h2 { text-align: center; margin-bottom: 16px; color: var(--gold); }
+    .input-group { margin-bottom: 12px; }
+    .input-group label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+    .input-group input { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.12); background: #0f1523; color: #fff; font-size: 15px; }
+    .btn { width: 100%; padding: 12px; border: none; border-radius: 10px; background: var(--accent); color: #fff; font-weight: 600; font-size: 15px; cursor: pointer; transition: 0.2s; }
+    .btn:hover { background: var(--accent-hover); }
+    .btn-gold { background: linear-gradient(135deg, #f59e0b, #d97706); color: #000; }
+    .btn-green { background: var(--green); color: #000; }
+    .btn-red { background: var(--red); color: #fff; }
+    .btn-sm { padding: 7px 12px; font-size: 13px; width: auto; }
+
+    /* Header */
+    .header { display: flex; justify-content: space-between; align-items: center; background: var(--card); padding: 12px 16px; border-radius: 14px; margin-bottom: 12px; border: 1px solid rgba(255,255,255,0.06); }
+    .user-info { display: flex; flex-direction: column; }
+    .user-login { font-weight: 700; font-size: 15px; }
+    .user-xp { font-size: 12px; color: var(--muted); }
+    .balance-pill { background: rgba(245, 158, 11, 0.15); border: 1px solid var(--gold); color: var(--gold); padding: 6px 12px; border-radius: 20px; font-weight: 700; font-size: 15px; display: flex; align-items: center; gap: 4px; }
+
+    /* Tabs */
+    .tabs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; position: fixed; bottom: 0; left: 0; right: 0; background: #101624; padding: 8px; border-top: 1px solid rgba(255,255,255,0.08); z-index: 10; max-width: 480px; margin: 0 auto; }
+    .tab-btn { background: transparent; border: none; color: var(--muted); font-size: 11px; display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer; padding: 4px; border-radius: 8px; }
+    .tab-btn.active { color: var(--gold); background: rgba(245, 158, 11, 0.1); }
+    .tab-btn span.icon { font-size: 18px; }
+
+    .section { display: none; }
+    .section.active { display: block; }
+    .card { background: var(--card); border-radius: 14px; padding: 16px; margin-bottom: 12px; border: 1px solid rgba(255,255,255,0.06); }
+    .card h3 { font-size: 16px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
+
+    /* Rocket Game */
+    .rocket-arena { position: relative; height: 210px; background: radial-gradient(circle at bottom, #1e293b, #090d16); border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; margin-bottom: 12px; border: 1px solid rgba(255,255,255,0.08); }
+    .multiplier { font-size: 42px; font-weight: 800; z-index: 2; text-shadow: 0 2px 10px rgba(0,0,0,0.6); }
+    .multiplier.crashed { color: var(--red); }
+    .multiplier.running { color: var(--green); }
+    .rocket-sprite { font-size: 42px; position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); transition: transform 0.1s linear; }
+    .rocket-status { font-size: 13px; color: var(--muted); margin-top: 4px; z-index: 2; }
+    .bet-row { display: flex; gap: 8px; margin-bottom: 10px; }
+    .bet-row input { flex: 1; padding: 10px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.12); background: #0f1523; color: #fff; font-size: 15px; }
+
+    /* Pickaxe Mine Game */
+    .mine-header { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 8px; background: #0f1523; padding: 8px 12px; border-radius: 10px; }
+    #mine-canvas { width: 100%; height: 280px; background: #1a120b; border-radius: 12px; display: block; border: 1px solid rgba(255,255,255,0.1); margin-bottom: 10px; }
+    .portal-roulette { display: flex; gap: 6px; overflow-x: auto; padding: 8px; background: #0f1523; border-radius: 10px; margin-bottom: 10px; justify-content: center; }
+    .portal-slot { min-width: 54px; height: 54px; border-radius: 10px; background: #1e293b; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 20px; border: 2px solid transparent; }
+    .portal-slot.selected { border-color: var(--gold); background: rgba(245, 158, 11, 0.2); }
+    .upgrades-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .upg-item { background: #0f1523; padding: 10px; border-radius: 10px; font-size: 12px; display: flex; flex-direction: column; justify-content: space-between; gap: 6px; }
+
+    /* Lists */
+    .list-item { display: flex; justify-content: space-between; align-items: center; background: #0f1523; padding: 10px 12px; border-radius: 10px; margin-bottom: 8px; font-size: 13px; }
+    .toast { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); background: #1e293b; color: #fff; padding: 10px 18px; border-radius: 20px; font-size: 13px; z-index: 100; border: 1px solid rgba(255,255,255,0.15); box-shadow: 0 4px 16px rgba(0,0,0,0.5); display: none; }
+  </style>
+</head>
+<body>
+  <canvas id="snow-canvas"></canvas>
+  <div id="toast" class="toast"></div>
+
+  <div class="app-container">
+    <!-- AUTH SCREEN -->
+    <div id="auth-screen" class="auth-box">
+      <h2>🚀 Ракетка Mini App</h2>
+      <p style="font-size:13px;color:var(--muted);text-align:center;margin-bottom:16px;">Войдите или зарегистрируйтесь для сохранения звёзд и подарков</p>
+      <div class="input-group">
+        <label>Логин (латиницей)</label>
+        <input type="text" id="auth-login" placeholder="Например: RocketVibe" />
+      </div>
+      <div class="input-group">
+        <label>Пароль</label>
+        <input type="password" id="auth-pass" placeholder="Введите пароль" />
+      </div>
+      <div style="display:flex;gap:8px;margin-top:14px;">
+        <button class="btn" onclick="handleAuth('login')">Войти</button>
+        <button class="btn btn-gold" onclick="handleAuth('register')">Регистрация</button>
+      </div>
+    </div>
+
+    <!-- MAIN APP -->
+    <div id="main-app" style="display:none;">
+      <div class="header">
+        <div class="user-info">
+          <span class="user-login" id="ui-login">Player</span>
+          <span class="user-xp">XP: <span id="ui-xp">0</span> • Ур. <span id="ui-lvl">1</span></span>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <div class="balance-pill">⭐ <span id="ui-stars">0</span></div>
+          <button class="btn btn-sm" style="background:#1e293b;" onclick="logout()">Выйти</button>
+        </div>
+      </div>
+
+      <!-- TAB 1: ROCKET -->
+      <div id="tab-rocket" class="section active">
+        <div class="card">
+          <h3>🚀 Полёт Ракетки <span style="font-size:12px;color:var(--muted);" id="sync-status">Синхронизировано</span></h3>
+          <div class="rocket-arena">
+            <div class="multiplier" id="rocket-mult">1.00x</div>
+            <div class="rocket-status" id="rocket-status">Сделайте ставку и взлетайте</div>
+            <div class="rocket-sprite" id="rocket-sprite">🚀</div>
+          </div>
+          <div class="bet-row">
+            <input type="number" id="rocket-bet" value="10" min="1" />
+            <button class="btn btn-sm" style="background:#1e293b;" onclick="setBet(10)">10</button>
+            <button class="btn btn-sm" style="background:#1e293b;" onclick="setBet(50)">50</button>
+            <button class="btn btn-sm" style="background:#1e293b;" onclick="setBet(100)">100</button>
+          </div>
+          <button class="btn btn-green" id="rocket-action-btn" onclick="toggleRocket()">Запустить ракетку</button>
+        </div>
+      </div>
+
+      <!-- TAB 2: MINE PICKAXE -->
+      <div id="tab-mine" class="section">
+        <div class="card">
+          <h3>⛏️ Шахта и Портал Кирок</h3>
+          <div class="mine-header">
+            <span>❤️ HP: <b id="mine-hp">100</b></span>
+            <span>⛏️ Ур. кирки: <b id="mine-pick-lvl">1</b></span>
+            <span>⭐ Добыто: <b id="mine-earned">0</b></span>
+          </div>
+          <canvas id="mine-canvas" width="400" height="280"></canvas>
+          <div style="font-size:12px;color:var(--muted);margin-bottom:6px;">Портал рулетки (5 прокрутов за 15 ⭐ — шанс выпадения кирки):</div>
+          <div class="portal-roulette" id="portal-slots">
+            <div class="portal-slot">🪵</div>
+            <div class="portal-slot">🪨</div>
+            <div class="portal-slot">❌</div>
+            <div class="portal-slot">⚙️</div>
+            <div class="portal-slot">💎</div>
+          </div>
+          <button class="btn btn-gold" id="portal-spin-btn" onclick="spinPortal()">Крутить портал (15 ⭐)</button>
+
+          <h3 style="margin-top:14px;">Улучшения шахтёра</h3>
+          <div class="upgrades-grid">
+            <div class="upg-item">
+              <div><b>❤️ Макс. здоровье</b><br><span style="color:var(--muted);">+25 HP к запасу</span></div>
+              <button class="btn btn-sm" onclick="buyUpgrade('hp')">Улучшить (<span id="cost-hp">30</span> ⭐)</button>
+            </div>
+            <div class="upg-item">
+              <div><b>⚡ Скорость отскока</b><br><span style="color:var(--muted);">Быстрее ломает блоки</span></div>
+              <button class="btn btn-sm" onclick="buyUpgrade('speed')">Улучшить (<span id="cost-speed">40</span> ⭐)</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 3: PASS & GIFTS -->
+      <div id="tab-pass" class="section">
+        <div class="card">
+          <h3>🎁 Батл-Пасс и Подарки</h3>
+          <div id="pass-list"></div>
+        </div>
+        <div class="card">
+          <h3>🎒 Мой инвентарь подарков</h3>
+          <div id="inventory-list"></div>
+        </div>
+      </div>
+
+      <!-- TAB 4: PROMO & TRANSFERS -->
+      <div id="tab-social" class="section">
+        <div class="card">
+          <h3>🎟️ Активировать промокод</h3>
+          <div class="bet-row">
+            <input type="text" id="promo-input" placeholder="Введите промокод" />
+            <button class="btn btn-gold btn-sm" onclick="redeemPromo()">Ввести</button>
+          </div>
+        </div>
+        <div class="card">
+          <h3>💸 Перевод звёзд игроку</h3>
+          <div class="input-group">
+            <input type="text" id="transfer-login" placeholder="Логин получателя" />
+          </div>
+          <div class="bet-row">
+            <input type="number" id="transfer-amount" placeholder="Сумма ⭐" min="1" />
+            <button class="btn btn-sm" onclick="transferStars()">Отправить</button>
+          </div>
+        </div>
+        <div class="card">
+          <h3>🤝 Трейд подарками</h3>
+          <div class="input-group">
+            <input type="text" id="trade-to" placeholder="Логин игрока для обмена" />
+          </div>
+          <div class="input-group">
+            <input type="text" id="trade-gift" placeholder="Название вашего подарка" />
+          </div>
+          <div class="bet-row">
+            <input type="number" id="trade-stars" placeholder="Доплата звёзд (0 если без)" min="0" value="0" />
+            <button class="btn btn-sm" onclick="createTrade()">Создать трейд</button>
+          </div>
+          <div id="trades-list" style="margin-top:10px;"></div>
+        </div>
+      </div>
+
+      <!-- TAB 5: ADMIN -->
+      <div id="tab-admin" class="section">
+        <div class="card" id="admin-lock">
+          <h3>🛡️ Панель администратора</h3>
+          <div class="input-group">
+            <input type="password" id="admin-pass-input" placeholder="Пароль администратора" />
+          </div>
+          <button class="btn btn-gold" onclick="unlockAdmin()">Войти в админку</button>
+        </div>
+        <div class="card" id="admin-panel" style="display:none;">
+          <h3>⚙️ Управление проектом</h3>
+          <div class="input-group">
+            <label>Создать промокод (Код / Награда ⭐ / Лимит активаций)</label>
+            <div style="display:flex;gap:6px;">
+              <input type="text" id="adm-promo-code" placeholder="WINTER2026" />
+              <input type="number" id="adm-promo-reward" placeholder="50" style="width:80px;" />
+              <input type="number" id="adm-promo-uses" placeholder="10" style="width:70px;" />
+            </div>
+          </div>
+          <button class="btn btn-green" onclick="adminCreatePromo()" style="margin-bottom:12px;">Создать промокод</button>
+
+          <div class="input-group">
+            <label>Выдать звёзды игроку (Логин / Сумма)</label>
+            <div style="display:flex;gap:6px;">
+              <input type="text" id="adm-user-login" placeholder="Логин игрока" />
+              <input type="number" id="adm-user-stars" placeholder="100" style="width:90px;" />
+            </div>
+          </div>
+          <button class="btn" onclick="adminGiveStars()">Начислить звёзды</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- BOTTOM NAV -->
+  <div class="tabs" id="bottom-nav" style="display:none;">
+    <button class="tab-btn active" onclick="switchTab('rocket', this)"><span class="icon">🚀</span>Ракетка</button>
+    <button class="tab-btn" onclick="switchTab('mine', this)"><span class="icon">⛏️</span>Шахта</button>
+    <button class="tab-btn" onclick="switchTab('pass', this)"><span class="icon">🎁</span>Пасс</button>
+    <button class="tab-btn" onclick="switchTab('social', this)"><span class="icon">💸</span>Обмен</button>
+    <button class="tab-btn" id="nav-admin-btn" onclick="switchTab('admin', this)"><span class="icon">🛡️</span>Админ</button>
+  </div>
+
+  <script>
+    // ==========================================
+    // 1. SUPABASE INITIALIZATION (FIXED)
+    // ==========================================
+    const SUPABASE_URL = 'https://omqfkyttmmjusrivebsa.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_Y2kiyVAYMqIbqSJ4mQpC1w_tGpH6qGL';
+    const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+    if (tg) {
+      tg.expand();
+    }
+
+    let currentUser = null;
+    let isSaving = false;
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.style.display = 'block';
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => { el.style.display = 'none'; }, 3000);
+    }
+
+    // ==========================================
+    // 2. RELIABLE SAVE & REALTIME SUBSCRIBE
+    // ==========================================
+    async function saveUserData() {
+      if (!currentUser || !currentUser.login) return;
+      const syncEl = document.getElementById('sync-status');
+      if (syncEl) syncEl.textContent = 'Сохранение...';
+
+      const payload = {
+        login: currentUser.login,
+        password: currentUser.password,
+        telegram_id: currentUser.telegram_id || null,
+        stars: Math.max(0, Math.floor(Number(currentUser.stars) || 0)),
+        xp: Math.max(0, Math.floor(Number(currentUser.xp) || 0)),
+        gifts: Array.isArray(currentUser.gifts) ? currentUser.gifts : [],
+        claimed_pass: Array.isArray(currentUser.claimed_pass) ? currentUser.claimed_pass : [],
+        used_promos: Array.isArray(currentUser.used_promos) ? currentUser.used_promos : []
+      };
+
+      localStorage.setItem('raketka_session', JSON.stringify(payload));
+
+      const { data, error } = await supabaseClient
+        .from('users')
+        .upsert(payload, { onConflict: 'login' })
+        .select()
+        .single();
+
+      if (error) {
+        console.error('Supabase save error:', error);
+        if (syncEl) syncEl.textContent = 'Ошибка БД';
+        showToast('Ошибка сохранения в базу: ' + error.message);
+      } else {
+        if (data) currentUser = { ...currentUser, ...data };
+        if (syncEl) syncEl.textContent = 'Сохранено ✓';
+        updateUI();
+      }
+    }
+
+    function subscribeToUserChanges() {
+      if (!currentUser || !currentUser.login) return;
+      supabaseClient
+        .channel('public:users:' + currentUser.login)
+        .on(
+          'postgres_changes',
+          { event: 'UPDATE', schema: 'public', table: 'users', filter: `login=eq.${currentUser.login}` },
+          (payload) => {
+            if (payload.new && !rocketRunning) {
+              currentUser.stars = payload.new.stars;
+              currentUser.xp = payload.new.xp;
+              currentUser.gifts = payload.new.gifts || [];
+              currentUser.claimed_pass = payload.new.claimed_pass || [];
+              currentUser.used_promos = payload.new.used_promos || [];
+              localStorage.setItem('raketka_session', JSON.stringify(currentUser));
+              updateUI();
+            }
+          }
+        )
+        .subscribe();
+    }
+
+    // ==========================================
+    // 3. AUTHENTICATION (LOGIN / REGISTER)
+    // ==========================================
+    async function handleAuth(mode) {
+      const login = document.getElementById('auth-login').value.trim();
+      const password = document.getElementById('auth-pass').value.trim();
+
+      if (!login || !password) {
+        showToast('Введите логин и пароль');
+        return;
+      }
+
+      const tgUser = tg && tg.initDataUnsafe && tg.initDataUnsafe.user ? tg.initDataUnsafe.user : null;
+      const tgId = tgUser ? String(tgUser.id) : null;
+
+      if (mode === 'register') {
+        const { data: existing } = await supabaseClient
+          .from('users')
+          .select('login')
+          .eq('login', login)
+          .maybeSingle();
+
+        if (existing) {
+          showToast('Этот логин уже занят');
+          return;
+        }
+
+        const newUser = {
+          login,
+          password,
+          telegram_id: tgId,
+          stars: 50,
+          xp: 0,
+          gifts: ['🎁 Приветственный стикер'],
+          claimed_pass: [],
+          used_promos: []
+        };
+
+        const { data, error } = await supabaseClient
+          .from('users')
+          .insert(newUser)
+          .select()
+          .single();
+
+        if (error) {
+          showToast('Ошибка регистрации: ' + error.message);
+          return;
+        }
+
+        currentUser = data;
+        showToast('Аккаунт создан! Бонус: 50 ⭐');
+        enterApp();
+      } else {
+        const { data, error } = await supabaseClient
+          .from('users')
+          .select('*')
+          .eq('login', login)
+          .maybeSingle();
+
+        if (error || !data) {
+          showToast('Пользователь не найден');
+          return;
+        }
+        if (data.password !== password) {
+          showToast('Неверный пароль');
+          return;
+        }
+
+        currentUser = {
+          ...data,
+          gifts: Array.isArray(data.gifts) ? data.gifts : [],
+          claimed_pass: Array.isArray(data.claimed_pass) ? data.claimed_pass : [],
+          used_promos: Array.isArray(data.used_promos) ? data.used_promos : []
+        };
+
+        if (tgId && !currentUser.telegram_id) {
+          currentUser.telegram_id = tgId;
+          await saveUserData();
+        }
+
+        showToast('С возвращением, ' + currentUser.login + '!');
+        enterApp();
+      }
+    }
+
+    async function autoLogin() {
+      const saved = localStorage.getItem('raketka_session');
+      if (!saved) return;
+      try {
+        const parsed = JSON.parse(saved);
+        if (!parsed.login) return;
+        const { data } = await supabaseClient
+          .from('users')
+          .select('*')
+          .eq('login', parsed.login)
+          .maybeSingle();
+
+        if (data && data.password === parsed.password) {
+          currentUser = {
+            ...data,
+            gifts: Array.isArray(data.gifts) ? data.gifts : [],
+            claimed_pass: Array.isArray(data.claimed_pass) ? data.claimed_pass : [],
+            used_promos: Array.isArray(data.used_promos) ? data.used_promos : []
+          };
+          enterApp();
+        }
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    function enterApp() {
+      document.getElementById('auth-screen').style.display = 'none';
+      document.getElementById('main-app').style.display = 'block';
+      document.getElementById('bottom-nav').style.display = 'grid';
+      localStorage.setItem('raketka_session', JSON.stringify(currentUser));
+      subscribeToUserChanges();
+      updateUI();
+      renderPass();
+      loadTrades();
+    }
+
+    function logout() {
+      localStorage.removeItem('raketka_session');
+      currentUser = null;
+      location.reload();
+    }
+
+    function updateUI() {
+      if (!currentUser) return;
+      document.getElementById('ui-login').textContent = currentUser.login;
+      document.getElementById('ui-stars').textContent = currentUser.stars;
+      document.getElementById('ui-xp').textContent = currentUser.xp;
+      document.getElementById('ui-lvl').textContent = Math.floor(currentUser.xp / 200) + 1;
+      renderInventory();
+    }
+
+    function switchTab(tabId, btn) {
+      document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.getElementById('tab-' + tabId).classList.add('active');
+      btn.classList.add('active');
+      if (tabId === 'social') loadTrades();
+    }
+
+    // ==========================================
+    // 4. ROCKET CRASH GAME + WEB AUDIO SOUND
+    // ==========================================
+    let rocketRunning = false;
+    let rocketMult = 1.00;
+    let rocketCrashPoint = 1.00;
+    let rocketBet = 0;
+    let rocketTimer = null;
+    let audioCtx = null;
+
+    function playRocketSound(freq, duration = 0.08) {
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(0.06, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+      } catch (e) {}
+    }
+
+    function setBet(val) {
+      document.getElementById('rocket-bet').value = val;
+    }
+
+    async function toggleRocket() {
+      if (!rocketRunning) {
+        const bet = Math.floor(Number(document.getElementById('rocket-bet').value));
+        if (!bet || bet <= 0) return showToast('Введите корректную ставку');
+        if (currentUser.stars < bet) return showToast('Недостаточно звёзд');
+
+        currentUser.stars -= bet;
+        currentUser.xp += Math.max(5, Math.floor(bet / 2));
+        rocketBet = bet;
+        rocketMult = 1.00;
+        rocketRunning = true;
+
+        // Weighted crash point
+        const r = Math.random();
+        rocketCrashPoint = r < 0.15 ? 1.05 : Number((1 + Math.pow(Math.random(), 2.2) * 8).toFixed(2));
+
+        await saveUserData();
+
+        const btn = document.getElementById('rocket-action-btn');
+        btn.textContent = 'Забрать выигрыш';
+        btn.className = 'btn btn-gold';
+
+        const multEl = document.getElementById('rocket-mult');
+        multEl.className = 'multiplier running';
+        document.getElementById('rocket-status').textContent = 'Ракетка набирает высоту...';
+
+        rocketTimer = setInterval(async () => {
+          rocketMult = Number((rocketMult + 0.04 * (1 + rocketMult * 0.12)).toFixed(2));
+          multEl.textContent = rocketMult.toFixed(2) + 'x';
+          btn.textContent = `Забрать ${Math.floor(rocketBet * rocketMult)} ⭐`;
+
+          const sprite = document.getElementById('rocket-sprite');
+          const offset = Math.min(110, (rocketMult - 1) * 35);
+          sprite.style.transform = `translate(-50%, -${offset}px) rotate(-15deg)`;
+          playRocketSound(220 + rocketMult * 60, 0.06);
+
+          if (rocketMult >= rocketCrashPoint) {
+            clearInterval(rocketTimer);
+            rocketRunning = false;
+            multEl.className = 'multiplier crashed';
+            multEl.textContent = `💥 ${rocketCrashPoint.toFixed(2)}x`;
+            document.getElementById('rocket-status').textContent = 'Ракетка улетела!';
+            sprite.style.transform = 'translate(-50%, 0px)';
+            btn.textContent = 'Запустить ракетку';
+            btn.className = 'btn btn-green';
+            playRocketSound(90, 0.35);
+            await saveUserData();
+          }
+        }, 120);
+      } else {
+        clearInterval(rocketTimer);
+        rocketRunning = false;
+        const win = Math.floor(rocketBet * rocketMult);
+        currentUser.stars += win;
+        currentUser.xp += 15;
+
+        const multEl = document.getElementById('rocket-mult');
+        multEl.className = 'multiplier';
+        document.getElementById('rocket-status').textContent = `Вы забрали ${win} ⭐ на ${rocketMult.toFixed(2)}x!`;
+        document.getElementById('rocket-sprite').style.transform = 'translate(-50%, 0px)';
+
+        const btn = document.getElementById('rocket-action-btn');
+        btn.textContent = 'Запустить ракетку';
+        btn.className = 'btn btn-green';
+        playRocketSound(660, 0.25);
+
+        showToast(`Победа! +${win} ⭐`);
+        await saveUserData();
+      }
+    }
+
+    // ==========================================
+    // 5. MINECRAFT PICKAXE MINE + PORTAL ROULETTE
+    // ==========================================
+    let mineState = {
+      maxHp: 100,
+      hp: 0,
+      speed: 2.5,
+      pickLvl: 0,
+      earned: 0,
+      hpCost: 30,
+      speedCost: 40,
+      blocks: [],
+      pickaxe: { x: 200, y: 30, vx: 2, vy: 2, active: false }
+    };
+
+    function initMineBlocks() {
+      mineState.blocks = [];
+      const rows = 5, cols = 8;
+      const bw = 46, bh = 32;
+      const types = [
+        { type: 'stone', color: '#64748b', hp: 2, reward: 1 },
+        { type: 'gold', color: '#eab308', hp: 3, reward: 3 },
+        { type: 'diamond', color: '#06b6d4', hp: 4, reward: 5 },
+        { type: 'tnt', color: '#ef4444', hp: 1, reward: 2 },
+        { type: 'workbench', color: '#a855f7', hp: 2, reward: 0 }
+      ];
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const rand = Math.random();
+          let t = types[0];
+          if (rand > 0.93) t = types[4];
+          else if (rand > 0.85) t = types[3];
+          else if (rand > 0.72) t = types[2];
+          else if (rand > 0.50) t = types[1];
+
+          mineState.blocks.push({
+            x: 12 + c * (bw + 2),
+            y: 95 + r * (bh + 2),
+            w: bw,
+            h: bh,
+            ...t,
+            curHp: t.hp
+          });
+        }
+      }
+    }
+
+    async function spinPortal() {
+      if (currentUser.stars < 15) return showToast('Нужно 15 ⭐ для портала');
+      currentUser.stars -= 15;
+      await saveUserData();
+
+      const btn = document.getElementById('portal-spin-btn');
+      btn.disabled = true;
+
+      const outcomes = [
+        { icon: '🪵', name: 'Деревянная кирка', lvl: 1 },
+        { icon: '🪨', name: 'Каменная кирка', lvl: 2 },
+        { icon: '❌', name: 'Пусто (не выпала)', lvl: 0 },
+        { icon: '⚙️', name: 'Железная кирка', lvl: 3 },
+        { icon: '💎', name: 'Алмазная кирка', lvl: 4 }
+      ];
+
+      const slots = document.querySelectorAll('.portal-slot');
+      let step = 0;
+      const totalSteps = 15; // 5 spins cycle
+      const interval = setInterval(async () => {
+        slots.forEach(s => s.classList.remove('selected'));
+        const idx = step % outcomes.length;
+        slots[idx].classList.add('selected');
+        playRocketSound(300 + idx * 50, 0.05);
+        step++;
+
+        if (step >= totalSteps) {
+          clearInterval(interval);
+          btn.disabled = false;
+          const finalIdx = Math.floor(Math.random() * outcomes.length);
+          slots.forEach(s => s.classList.remove('selected'));
+          slots[finalIdx].classList.add('selected');
+
+          const res = outcomes[finalIdx];
+          if (res.lvl === 0) {
+            showToast('Портал закрылся без кирки!');
+          } else {
+            mineState.pickLvl = res.lvl;
+            mineState.hp = mineState.maxHp;
+            mineState.earned = 0;
+            initMineBlocks();
+            mineState.pickaxe = {
+              x: 200,
+              y: 35,
+              vx: (Math.random() > 0.5 ? 1 : -1) * mineState.speed,
+              vy: mineState.speed,
+              active: true
+            };
+            showToast(`Выпала ${res.name}!`);
+          }
+          updateMineUI();
+        }
+      }, 90);
+    }
+
+    async function buyUpgrade(type) {
+      if (type === 'hp') {
+        if (currentUser.stars < mineState.hpCost) return showToast('Недостаточно звёзд');
+        currentUser.stars -= mineState.hpCost;
+        mineState.maxHp += 25;
+        mineState.hpCost = Math.floor(mineState.hpCost * 1.4);
+      } else {
+        if (currentUser.stars < mineState.speedCost) return showToast('Недостаточно звёзд');
+        currentUser.stars -= mineState.speedCost;
+        mineState.speed += 0.4;
+        mineState.speedCost = Math.floor(mineState.speedCost * 1.4);
+      }
+      updateMineUI();
+      await saveUserData();
+      showToast('Улучшение куплено!');
+    }
+
+    function updateMineUI() {
+      document.getElementById('mine-hp').textContent = Math.max(0, mineState.hp);
+      document.getElementById('mine-pick-lvl').textContent = mineState.pickLvl;
+      document.getElementById('mine-earned').textContent = mineState.earned;
+      document.getElementById('cost-hp').textContent = mineState.hpCost;
+      document.getElementById('cost-speed').textContent = mineState.speedCost;
+    }
+
+    function mineLoop() {
+      const canvas = document.getElementById('mine-canvas');
+      if (canvas) {
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // Draw blocks
+        mineState.blocks.forEach(b => {
+          if (b.curHp <= 0) return;
+          ctx.fillStyle = b.color;
+          ctx.fillRect(b.x, b.y, b.w, b.h);
+          ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+          ctx.strokeRect(b.x, b.y, b.w, b.h);
+          if (b.type === 'tnt') {
+            ctx.fillStyle = '#fff';
+            ctx.font = 'bold 10px sans-serif';
+            ctx.fillText('TNT', b.x + 12, b.y + 20);
+          } else if (b.type === 'workbench') {
+            ctx.fillStyle = '#fff';
+            ctx.font = 'bold 10px sans-serif';
+            ctx.fillText('ВЕРСТ', b.x + 6, b.y + 20);
+          }
+        });
+
+        // Autonomous pickaxe bounce
+        const p = mineState.pickaxe;
+        if (p.active && mineState.hp > 0) {
+          p.x += p.vx;
+          p.y += p.vy;
+
+          if (p.x < 14 || p.x > canvas.width - 14) p.vx *= -1;
+          if (p.y < 14 || p.y > canvas.height - 14) p.vy *= -1;
+
+          for (let i = 0; i < mineState.blocks.length; i++) {
+            const b = mineState.blocks[i];
+            if (b.curHp <= 0) continue;
+            if (p.x + 10 > b.x && p.x - 10 < b.x + b.w && p.y + 10 > b.y && p.y - 10 < b.y + b.h) {
+              p.vy *= -1;
+              b.curHp -= mineState.pickLvl;
+              mineState.hp -= 4;
+              playRocketSound(420, 0.04);
+
+              if (b.curHp <= 0) {
+                if (b.type === 'tnt') {
+                  mineState.blocks.forEach(nb => {
+                    if (Math.abs(nb.x - b.x) < 60 && Math.abs(nb.y - b.y) < 45 && nb.curHp > 0) {
+                      nb.curHp = 0;
+                      mineState.earned += nb.reward;
+                    }
+                  });
+                } else if (b.type === 'workbench') {
+                  const r = Math.random();
+                  if (r < 0.34) {
+                    mineState.hp += 50;
+                    showToast('Верстак: +50 здоровья!');
+                  } else if (r < 0.67) {
+                    currentUser.xp += 500;
+                    showToast('Верстак: +500 XP!');
+                  } else {
+                    mineState.pickLvl += 1;
+                    showToast('Верстак: +1 уровень кирки!');
+                  }
+                } else {
+                  mineState.earned += b.reward;
+                }
+              }
+
+              if (mineState.hp <= 0 || mineState.blocks.every(bl => bl.curHp <= 0)) {
+                p.active = false;
+                if (currentUser && mineState.earned > 0) {
+                  currentUser.stars += mineState.earned;
+                  showToast(`Раунд окончен! Добыто: +${mineState.earned} ⭐`);
+                  saveUserData();
+                }
+              }
+              updateMineUI();
+              break;
+            }
+          }
+
+          ctx.font = '24px serif';
+          ctx.fillText('⛏️', p.x - 12, p.y + 8);
+        }
+      }
+      requestAnimationFrame(mineLoop);
+    }
+    requestAnimationFrame(mineLoop);
+
+    // ==========================================
+    // 6. BATTLE PASS & INVENTORY
+    // ==========================================
+    const PASS_REWARDS = [
+      { id: 'lvl1', reqXp: 100, title: '100 XP: 25 ⭐', stars: 25, gift: null },
+      { id: 'lvl2', reqXp: 300, title: '300 XP: Подарок «Зимний шар»', stars: 0, gift: '🔮 Зимний шар' },
+      { id: 'lvl3', reqXp: 600, title: '600 XP: 75 ⭐', stars: 75, gift: null },
+      { id: 'lvl4', reqXp: 1000, title: '1000 XP: NFT Ракета #01', stars: 0, gift: '🏆 NFT Ракета #01' }
+    ];
+
+    function renderPass() {
+      const box = document.getElementById('pass-list');
+      box.innerHTML = '';
+      PASS_REWARDS.forEach(item => {
+        const claimed = currentUser.claimed_pass.includes(item.id);
+        const canClaim = currentUser.xp >= item.reqXp && !claimed;
+        const div = document.createElement('div');
+        div.className = 'list-item';
+        div.innerHTML = `
+          <span>${item.title}</span>
+          <button class="btn btn-sm ${claimed ? '' : 'btn-gold'}" ${!canClaim ? 'disabled' : ''} onclick="claimPass('${item.id}')">
+            ${claimed ? 'Получено' : (canClaim ? 'Забрать' : `${item.reqXp} XP`)}
+          </button>
+        `;
+        box.appendChild(div);
+      });
+    }
+
+    async function claimPass(id) {
+      const item = PASS_REWARDS.find(p => p.id === id);
+      if (!item || currentUser.claimed_pass.includes(id) || currentUser.xp < item.reqXp) return;
+      currentUser.claimed_pass.push(id);
+      if (item.stars) currentUser.stars += item.stars;
+      if (item.gift) currentUser.gifts.push(item.gift);
+      await saveUserData();
+      renderPass();
+      showToast('Награда получена!');
+    }
+
+    function renderInventory() {
+      const box = document.getElementById('inventory-list');
+      if (!currentUser.gifts || currentUser.gifts.length === 0) {
+        box.innerHTML = '<div style="font-size:13px;color:var(--muted);">Пока нет подарков</div>';
+        return;
+      }
+      box.innerHTML = currentUser.gifts.map(g => `<div class="list-item"><span>${g}</span><span style="color:var(--green);">В инвентаре</span></div>`).join('');
+    }
+
+    // ==========================================
+    // 7. PROMOCODES, TRANSFERS & TRADES
+    // ==========================================
+    async function redeemPromo() {
+      const code = document.getElementById('promo-input').value.trim().toUpperCase();
+      if (!code) return showToast('Введите промокод');
+      if (currentUser.used_promos.includes(code)) return showToast('Вы уже использовали этот промокод');
+
+      const { data: promo, error } = await supabaseClient
+        .from('promocodes')
+        .select('*')
+        .eq('code', code)
+        .maybeSingle();
+
+      if (error || !promo) return showToast('Промокод не найден');
+      if (promo.uses_left <= 0) return showToast('Активации промокода закончились');
+
+      await supabaseClient
+        .from('promocodes')
+        .update({ uses_left: promo.uses_left - 1 })
+        .eq('code', code);
+
+      currentUser.used_promos.push(code);
+      currentUser.stars += Number(promo.reward || 0);
+      await saveUserData();
+      document.getElementById('promo-input').value = '';
+      showToast(`Промокод активирован! +${promo.reward} ⭐`);
+    }
+
+    async function transferStars() {
+      const toLogin = document.getElementById('transfer-login').value.trim();
+      const amount = Math.floor(Number(document.getElementById('transfer-amount').value));
+
+      if (!toLogin || amount <= 0) return showToast('Проверьте логин и сумму');
+      if (toLogin === currentUser.login) return showToast('Нельзя перевести самому себе');
+      if (currentUser.stars < amount) return showToast('Недостаточно звёзд');
+
+      const { data: recipient } = await supabaseClient
+        .from('users')
+        .select('*')
+        .eq('login', toLogin)
+        .maybeSingle();
+
+      if (!recipient) return showToast('Получатель не найден');
+
+      currentUser.stars -= amount;
+      await saveUserData();
+
+      await supabaseClient
+        .from('users')
+        .update({ stars: Number(recipient.stars || 0) + amount })
+        .eq('login', toLogin);
+
+      showToast(`Отправлено ${amount} ⭐ игроку ${toLogin}`);
+    }
+
+    async function createTrade() {
+      const toUser = document.getElementById('trade-to').value.trim();
+      const giftName = document.getElementById('trade-gift').value.trim();
+      const starSurcharge = Math.max(0, Math.floor(Number(document.getElementById('trade-stars').value) || 0));
+
+      if (!toUser || !giftName) return showToast('Укажите игрока и подарок');
+      const giftIdx = currentUser.gifts.indexOf(giftName);
+      if (giftIdx === -1) return showToast('Такого подарка нет в вашем инвентаре');
+      if (currentUser.stars < starSurcharge) return showToast('Недостаточно звёзд для доплаты');
+
+      const { error } = await supabaseClient.from('trades').insert({
+        from_user: currentUser.login,
+        to_user: toUser,
+        offer_gift: giftName,
+        offer_stars: starSurcharge,
+        status: 'pending'
+      });
+
+      if (error) return showToast('Ошибка создания трейда: ' + error.message);
+
+      currentUser.gifts.splice(giftIdx, 1);
+      currentUser.stars -= starSurcharge;
+      await saveUserData();
+      loadTrades();
+      showToast('Предложение обмена отправлено!');
+    }
+
+    async function loadTrades() {
+      if (!currentUser) return;
+      const { data: trades } = await supabaseClient
+        .from('trades')
+        .select('*')
+        .eq('to_user', currentUser.login)
+        .eq('status', 'pending');
+
+      const box = document.getElementById('trades-list');
+      if (!trades || trades.length === 0) {
+        box.innerHTML = '<div style="font-size:12px;color:var(--muted);">Входящих трейдов нет</div>';
+        return;
+      }
+
+      box.innerHTML = trades.map(t => `
+        <div class="list-item">
+          <div><b>${t.from_user}</b> предлагает: ${t.offer_gift} (+${t.offer_stars} ⭐)</div>
+          <button class="btn btn-green btn-sm" onclick="acceptTrade(${t.id}, '${t.offer_gift}', ${t.offer_stars})">Принять</button>
+        </div>
+      `).join('');
+    }
+
+    async function acceptTrade(id, gift, stars) {
+      await supabaseClient.from('trades').update({ status: 'accepted' }).eq('id', id);
+      currentUser.gifts.push(gift);
+      currentUser.stars += Number(stars || 0);
+      await saveUserData();
+      loadTrades();
+      showToast('Трейд принят!');
+    }
+
+    // ==========================================
+    // 8. ADMIN PANEL
+    // ==========================================
+    function unlockAdmin() {
+      const pass = document.getElementById('admin-pass-input').value.trim();
+      const tgUser = tg && tg.initDataUnsafe && tg.initDataUnsafe.user ? tg.initDataUnsafe.user.username : '';
+      if (pass === 'Klisenok 2014' && (!tgUser || tgUser === 'Moloko28')) {
+        document.getElementById('admin-lock').style.display = 'none';
+        document.getElementById('admin-panel').style.display = 'block';
+        showToast('Доступ разрешён');
+      } else {
+        showToast('Неверный пароль или доступ запрещён');
+      }
+    }
+
+    async function adminCreatePromo() {
+      const code = document.getElementById('adm-promo-code').value.trim().toUpperCase();
+      const reward = Math.floor(Number(document.getElementById('adm-promo-reward').value));
+      const uses = Math.floor(Number(document.getElementById('adm-promo-uses').value));
+
+      if (!code || !reward || !uses) return showToast('Заполните все поля промокода');
+
+      const { error } = await supabaseClient
+        .from('promocodes')
+        .upsert({ code, reward, uses_left: uses }, { onConflict: 'code' });
+
+      if (error) return showToast('Ошибка: ' + error.message);
+      showToast(`Промокод ${code} создан!`);
+    }
+
+    async function adminGiveStars() {
+      const target = document.getElementById('adm-user-login').value.trim();
+      const amount = Math.floor(Number(document.getElementById('adm-user-stars').value));
+      if (!target || !amount) return showToast('Укажите логин и сумму');
+
+      const { data: u } = await supabaseClient.from('users').select('*').eq('login', target).maybeSingle();
+      if (!u) return showToast('Игрок не найден');
+
+      await supabaseClient
+        .from('users')
+        .update({ stars: Number(u.stars || 0) + amount })
+        .eq('login', target);
+
+      if (currentUser && currentUser.login === target) {
+        currentUser.stars += amount;
+        updateUI();
+      }
+      showToast(`Выдано ${amount} ⭐ игроку ${target}`);
+    }
+
+    // ==========================================
+    // 9. SNOWFALL ANIMATION
+    // ==========================================
+    (function initSnow() {
+      const canvas = document.getElementById('snow-canvas');
+      const ctx = canvas.getContext('2d');
+      let w = canvas.width = window.innerWidth;
+      let h = canvas.height = window.innerHeight;
+      window.addEventListener('resize', () => { w = canvas.width = window.innerWidth; h = canvas.height = window.innerHeight; });
+
+      const flakes = Array.from({ length: 45 }, () => ({
+        x: Math.random() * w,
+        y: Math.random() * h,
+        r: Math.random() * 2.5 + 1,
+        s: Math.random() * 1 + 0.4
+      }));
+
+      function drawSnow() {
+        ctx.clearRect(0, 0, w, h);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
+        ctx.beginPath();
+        flakes.forEach(f => {
+          ctx.moveTo(f.x, f.y);
+          ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+          f.y += f.s;
+          if (f.y > h) { f.y = -5; f.x = Math.random() * w; }
+        });
+        ctx.fill();
+        requestAnimationFrame(drawSnow);
+      }
+      drawSnow();
+    })();
+
+    autoLogin();
+  </script>
+</body>
+</html>
